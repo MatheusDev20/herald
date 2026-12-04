@@ -40,6 +40,7 @@ Phrasing (EARS style):
 | FR-L06 | The system must enforce message quotas per tenant plan. | Roadmap, optional extensions | No plans or billing in V1. The roadmap only allows it after Task 12. |
 | FR-L07 | The system must let a company sign up and create its own tenant. | FR-07 | Operator-created tenants are enough while there are few tenants. |
 | FR-L08 | The system must provide a UI for tenants to submit and track batches. | Roadmap, Task 2 | Tenants are backend systems, and the API covers the whole journey. |
+| FR-L09 | The system must let the tenant choose the delivery guarantee (at-least-once or at-most-once) per batch. | characteristics.md, Q2 | One rule (at-least-once) for every message is simpler for V1. |
 
 ## Open questions
 
