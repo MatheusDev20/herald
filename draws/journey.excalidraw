@@ -713,8 +713,8 @@
     {
       "id": "rectangle-19",
       "type": "rectangle",
-      "x": 540,
-      "y": 570,
+      "x": 550.3515625,
+      "y": 571.7421875,
       "width": 220,
       "height": 80,
       "angle": 0,
@@ -731,8 +731,8 @@
         "type": 3
       },
       "seed": 269676600,
-      "version": 2,
-      "versionNonce": 115048965,
+      "version": 36,
+      "versionNonce": 1187033844,
       "isDeleted": false,
       "boundElements": [
         {
@@ -748,7 +748,7 @@
           "id": "arrow-49"
         }
       ],
-      "updated": 1794980572826,
+      "updated": 1796343087075,
       "link": null,
       "locked": false,
       "index": "aI"
@@ -756,8 +756,8 @@
     {
       "id": "text-20",
       "type": "text",
-      "x": 513.6,
-      "y": 590,
+      "x": 523.9515625,
+      "y": 591.7421875,
       "width": 272.8,
       "height": 40,
       "angle": 0,
@@ -772,11 +772,11 @@
       "frameId": null,
       "roundness": null,
       "seed": 884585952,
-      "version": 2,
-      "versionNonce": 135875787,
+      "version": 36,
+      "versionNonce": 798372980,
       "isDeleted": false,
       "boundElements": [],
-      "updated": 1794980572826,
+      "updated": 1796343087075,
       "link": null,
       "locked": false,
       "text": "Tracking\nbatch progress · message status",
@@ -1993,10 +1993,10 @@
     {
       "id": "arrow-47",
       "type": "arrow",
-      "x": 650,
-      "y": 570,
-      "width": 0,
-      "height": 100,
+      "x": 658.1613815520317,
+      "y": 570.3018851237938,
+      "width": 5.387547495318472,
+      "height": 98.72231825289435,
       "angle": 0,
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
@@ -2011,8 +2011,8 @@
         "type": 2
       },
       "seed": 1708957521,
-      "version": 2,
-      "versionNonce": 1023616325,
+      "version": 36,
+      "versionNonce": 893355508,
       "isDeleted": false,
       "boundElements": [
         {
@@ -2020,7 +2020,7 @@
           "id": "text-48"
         }
       ],
-      "updated": 1794980572826,
+      "updated": 1796343087075,
       "link": null,
       "locked": false,
       "points": [
@@ -2029,8 +2029,8 @@
           0
         ],
         [
-          0,
-          -100
+          -5.387547495318472,
+          -98.72231825289435
         ]
       ],
       "lastCommittedPoint": null,
@@ -2054,7 +2054,7 @@
       "type": "text",
       "x": 634.6,
       "y": 511.25,
-      "width": 30.800000000000004,
+      "width": 30.981887817382812,
       "height": 17.5,
       "angle": 0,
       "strokeColor": "#1e1e1e",
@@ -2068,11 +2068,11 @@
       "frameId": null,
       "roundness": null,
       "seed": 2132480061,
-      "version": 2,
-      "versionNonce": 1679850891,
+      "version": 3,
+      "versionNonce": 1992056820,
       "isDeleted": false,
       "boundElements": [],
-      "updated": 1794980572826,
+      "updated": 1796343086166,
       "link": null,
       "locked": false,
       "text": "read",
@@ -2089,10 +2089,10 @@
     {
       "id": "arrow-49",
       "type": "arrow",
-      "x": 440,
-      "y": 610,
-      "width": 100,
-      "height": 0,
+      "x": 443.69462918728186,
+      "y": 610.8677456644333,
+      "width": 102.9252407925477,
+      "height": 0.41390182490897587,
       "angle": 0,
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
@@ -2107,11 +2107,11 @@
         "type": 2
       },
       "seed": 714537755,
-      "version": 2,
-      "versionNonce": 1247294629,
+      "version": 36,
+      "versionNonce": 750954356,
       "isDeleted": false,
       "boundElements": [],
-      "updated": 1794980572826,
+      "updated": 1796343087075,
       "link": null,
       "locked": false,
       "points": [
@@ -2120,8 +2120,8 @@
           0
         ],
         [
-          100,
-          0
+          102.9252407925477,
+          0.41390182490897587
         ]
       ],
       "lastCommittedPoint": null,
