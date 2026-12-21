@@ -11,6 +11,8 @@ defmodule HeraldWorker.Application do
     children =
       if Application.get_env(:herald_worker, :start_worker, true) do
         config = Config.load()
+        # Before any sends compete for the CPU (see FakeChannel.calibrate/0).
+        HeraldWorker.FakeChannel.calibrate()
 
         Logger.info(
           "Herald Elixir worker starting, queue #{config.queue}, concurrency #{config.worker_concurrency}"

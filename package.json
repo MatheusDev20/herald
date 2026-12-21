@@ -10,6 +10,7 @@
     "worker:ex": "cd apps/worker-ex && mix run --no-halt",
     "web": "pnpm --filter @herald/web dev",
     "dev": "sh scripts/dev.sh",
+    "slow-batch": "node scripts/slow-batch.mjs",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test"

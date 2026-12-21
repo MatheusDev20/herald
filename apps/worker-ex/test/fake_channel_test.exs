@@ -29,4 +29,20 @@ defmodule HeraldWorker.FakeChannelTest do
       FakeChannel.send_message(message(%{"simulate" => "lost_reply"}))
     end
   end
+
+  test "validates delayMs and cpuMs" do
+    assert FakeChannel.validate(message(%{"delayMs" => 0, "cpuMs" => 10})) == nil
+    assert FakeChannel.validate(message(%{"delayMs" => -1})) =~ "delayMs"
+    assert FakeChannel.validate(message(%{"cpuMs" => 60_001})) =~ "cpuMs"
+  end
+
+  test "waits delayMs and burns cpuMs before answering" do
+    FakeChannel.calibrate()
+
+    {elapsed_us, result} =
+      :timer.tc(fn -> FakeChannel.send_message(message(%{"delayMs" => 100, "cpuMs" => 50})) end)
+
+    assert result == :delivered
+    assert elapsed_us >= 150_000
+  end
 end
