@@ -13,7 +13,7 @@ Needs Node 24, pnpm and Docker.
 ```sh
 cp apps/backend/.env.example apps/backend/.env
 pnpm install
-pnpm db:up        # Postgres on 5433, Redis on 6380
+pnpm db:up        # Postgres on 5433, Redis on 6380, RedisInsight on http://localhost:5541
 pnpm db:migrate
 pnpm build
 pnpm api          # terminal 1
