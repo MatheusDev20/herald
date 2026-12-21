@@ -28,6 +28,17 @@ databases, migrates, builds the backend, then runs the API, worker and web app t
 pnpm dev
 ```
 
+`WORKER` picks which worker runs with it:
+
+```sh
+pnpm dev                 # the Node worker (default)
+WORKER=none pnpm dev     # no worker: start one yourself with pnpm worker or pnpm worker:ex
+WORKER=elixir pnpm dev   # the Elixir worker in apps/worker-ex (needs Elixir 1.20+)
+WORKER=both pnpm dev     # both, competing for the same messages
+```
+
+See [apps/worker-ex](apps/worker-ex/README.md) for what the Elixir worker is for.
+
 With Postman, import [herald.postman_collection.json](docs/herald.postman_collection.json) and send
 the requests in order. With curl, create a tenant first. The API key is shown only once:
 
@@ -67,6 +78,7 @@ N attempts. See [fake-channel.ts](apps/backend/src/channels/fake-channel.ts).
 ```
 apps/backend   the API and the worker (NestJS)
 apps/web       the web app tenants sign in to (Vite, React, Tailwind)
+apps/worker-ex the same worker in Elixir, to compare behaviour (optional)
 docs/          requirements and design notes
 ```
 
