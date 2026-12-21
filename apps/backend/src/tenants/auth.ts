@@ -11,7 +11,7 @@ import type { Request } from 'express';
 import { CONFIG, type Config } from '../config.js';
 import { TenantsService } from './tenants.service.js';
 
-type TenantRequest = Request & { tenantId?: string };
+export type TenantRequest = Request & { tenantId?: string };
 
 const digest = (value: string) => createHash('sha256').update(value).digest();
 
@@ -44,9 +44,9 @@ export class TenantGuard implements CanActivate {
   }
 }
 
-/** The authenticated tenant. Only usable behind TenantGuard. */
+/** The authenticated tenant. Only usable behind TenantGuard or SessionGuard. */
 export const TenantId = createParamDecorator((_: unknown, context: ExecutionContext) => {
   const { tenantId } = context.switchToHttp().getRequest<TenantRequest>();
-  if (!tenantId) throw new Error('@TenantId() used without TenantGuard');
+  if (!tenantId) throw new Error('@TenantId() used without a guard that sets it');
   return tenantId;
 });

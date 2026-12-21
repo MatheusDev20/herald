@@ -12,7 +12,7 @@ export const db = drizzle(pool);
 
 export async function clearDatabase() {
   await db.execute(
-    sql`truncate tenants, batches, messages, delivery_attempts, queue_jobs restart identity`,
+    sql`truncate tenants, api_keys, users, sessions, batches, messages, delivery_attempts, queue_jobs restart identity`,
   );
 }
 

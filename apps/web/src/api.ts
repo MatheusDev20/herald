@@ -1,0 +1,86 @@
+export const STATUSES = ['pending', 'processing', 'delivered', 'failed'] as const;
+export type Status = (typeof STATUSES)[number];
+
+export interface User {
+  email: string;
+  tenantName: string;
+}
+
+export interface Message {
+  id: string;
+  batchId: string;
+  recipient: string;
+  channel: string;
+  status: Status;
+  attempts: number;
+  failureCode: string | null;
+  submittedAt: string;
+}
+
+export interface MessageDetails extends Message {
+  payload: unknown;
+  failureReason: string | null;
+  nextAttemptAt: string | null;
+  history: {
+    number: number;
+    startedAt: string;
+    finishedAt: string | null;
+    outcome: string | null;
+    reason: string | null;
+  }[];
+}
+
+export interface ApiKey {
+  id: string;
+  hint: string | null;
+  createdAt: string;
+}
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const response = await fetch(`/api${path}`, {
+    method,
+    headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const content = await response.text();
+  if (!response.ok) {
+    let message = 'Herald is not responding. Check that the API is running.';
+    try {
+      message = JSON.parse(content).message ?? message;
+    } catch {
+      // Not from our API, e.g. the proxy couldn't reach it.
+    }
+    throw new ApiError(response.status, message);
+  }
+  return (content ? JSON.parse(content) : undefined) as T;
+}
+
+export const api = {
+  signIn: (email: string, password: string) =>
+    request<void>('POST', '/auth/login', { email, password }),
+  signOut: () => request<void>('POST', '/auth/logout'),
+  /** Null when nobody is signed in. */
+  me: () =>
+    request<User>('GET', '/auth/me').catch((error: unknown) => {
+      if (error instanceof ApiError && error.status === 401) return null;
+      throw error;
+    }),
+  counts: () => request<Record<Status, number>>('GET', '/messages/counts'),
+  messages: (status: Status | undefined, after: string | undefined) => {
+    const query = new URLSearchParams();
+    if (status) query.set('status', status);
+    if (after) query.set('after', after);
+    return request<{ messages: Message[]; next: string | null }>('GET', `/messages?${query}`);
+  },
+  apiKeys: () => request<ApiKey[]>('GET', '/api-keys'),
+  message: (id: string) => request<MessageDetails>('GET', `/messages/${id}`),
+};

@@ -6,6 +6,7 @@ const schema = z
   .object({
     DATABASE_URL: z.string().min(1),
     ADMIN_KEY: z.string().min(1),
+    COOKIE_SECURE: z.stringbool().default(true),
     QUEUE: z.enum(['postgres', 'redis']).default('postgres'),
     REDIS_URL: z.string().default('redis://localhost:6380'),
     PORT: z.coerce.number().int().default(3000),

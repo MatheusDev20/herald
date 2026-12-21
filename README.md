@@ -11,13 +11,21 @@ Everything runs locally, and the only channel is a fake one.
 Needs Node 24, pnpm and Docker.
 
 ```sh
-cp .env.example .env
+cp apps/backend/.env.example apps/backend/.env
 pnpm install
 pnpm db:up        # Postgres on 5433, Redis on 6380
 pnpm db:migrate
 pnpm build
 pnpm api          # terminal 1
 pnpm worker       # terminal 2
+pnpm web          # terminal 3, http://localhost:5173
+```
+
+Or, after `pnpm install` and creating `.env`, run everything with one command. It starts the
+databases, migrates, builds the backend, then runs the API, worker and web app together:
+
+```sh
+pnpm dev
 ```
 
 With Postman, import [herald.postman_collection.json](docs/herald.postman_collection.json) and send
@@ -42,10 +50,30 @@ curl -s localhost:3000/batches -H "Authorization: Bearer $KEY" --json '{
 curl -s localhost:3000/batches/<batchId> -H "Authorization: Bearer $KEY"
 ```
 
+To sign in to the web app, create a user with the tenant's `id`:
+
+```sh
+curl -s localhost:3000/tenants/<tenantId>/users -H 'X-Admin-Key: local-admin-key' \
+  --json '{"email":"ana@acme.test","password":"herald-local"}'
+```
+
 `simulate` can be `transient`, `permanent`, `lost_reply` or `hang`. `times` limits it to the first
-N attempts. See [fake-channel.ts](src/channels/fake-channel.ts).
+N attempts. See [fake-channel.ts](apps/backend/src/channels/fake-channel.ts).
 
 `pnpm test` needs `pnpm db:up`. It uses its own `herald_test` database.
+
+## Layout
+
+```
+apps/backend   the API and the worker (NestJS)
+apps/web       the web app tenants sign in to (Vite, React, Tailwind)
+docs/          requirements and design notes
+```
+
+There are two ways to authenticate, and neither works in place of the other:
+
+- **Systems** send batches with an API key.
+- **People** sign in to the web app with email and password, and get a session cookie. They can only read.
 
 ## How it works
 
@@ -65,10 +93,10 @@ Postgres always holds the truth. The queue only carries IDs, so it may lose or r
 
 ## Swap the queue
 
-Set `QUEUE=postgres` or `QUEUE=redis` in `.env` and restart the worker.
+Set `QUEUE=postgres` or `QUEUE=redis` in `apps/backend/.env` and restart the worker.
 
 To add another (SQS, RabbitMQ...):
 
-1. Implement [`JobQueue`](src/queue/job-queue.ts): `publish`, `receive`, `ack`, `close`.
-2. Add it to `src/queue/queue.module.ts` and to `QUEUE` in `src/config.ts`.
-3. Add it to `adapters` in `test/job-queue.test.ts`, which checks what every queue must do.
+1. Implement [`JobQueue`](apps/backend/src/queue/job-queue.ts): `publish`, `receive`, `ack`, `close`.
+2. Add it to `apps/backend/src/queue/queue.module.ts` and to `QUEUE` in `apps/backend/src/config.ts`.
+3. Add it to `adapters` in `apps/backend/test/job-queue.test.ts`, which checks what every queue must do.

@@ -6,6 +6,9 @@ import { expect, it } from 'vitest';
 const allowed: Record<string, string[]> = {
   db: [],
   tenants: ['db'],
+  users: ['db', 'tenants'],
+  'api-keys': ['tenants', 'users'],
+  messages: ['db', 'tenants', 'users'],
   batches: ['db', 'tenants', 'channels'],
   channels: [],
   queue: ['db'],

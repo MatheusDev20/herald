@@ -39,8 +39,41 @@ export const attemptOutcome = pgEnum('attempt_outcome', [
 export const tenants = pgTable('tenants', {
   id: uuid().primaryKey().defaultRandom(),
   name: text().notNull(),
-  apiKeyHash: text('api_key_hash').notNull().unique(),
   createdAt: time('created_at').notNull().defaultNow(),
+});
+
+export const apiKeys = pgTable(
+  'api_keys',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    keyHash: text('key_hash').notNull().unique(),
+    /** The few characters shown to people, e.g. herald_x7Kd…9fQ2. Null for keys older than this column. */
+    hint: text(),
+    createdAt: time('created_at').notNull().defaultNow(),
+  },
+  (t) => [index('api_keys_tenant').on(t.tenantId)],
+);
+
+/** People who sign in to the web app. Each belongs to one tenant. */
+export const users = pgTable('users', {
+  id: uuid().primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id')
+    .notNull()
+    .references(() => tenants.id),
+  email: text().notNull().unique(),
+  passwordHash: text('password_hash').notNull(),
+  createdAt: time('created_at').notNull().defaultNow(),
+});
+
+export const sessions = pgTable('sessions', {
+  tokenHash: text('token_hash').primaryKey(),
+  userId: uuid('user_id')
+    .notNull()
+    .references(() => users.id),
+  expiresAt: time('expires_at').notNull(),
 });
 
 export const batches = pgTable(
@@ -55,7 +88,10 @@ export const batches = pgTable(
     channel: text().notNull(),
     createdAt: time('created_at').notNull().defaultNow(),
   },
-  (t) => [unique('batches_tenant_key').on(t.tenantId, t.idempotencyKey)],
+  (t) => [
+    unique('batches_tenant_key').on(t.tenantId, t.idempotencyKey),
+    index('batches_tenant_recent').on(t.tenantId, t.createdAt, t.id),
+  ],
 );
 
 /** The source of truth for message state, and the outbox: due `pending` rows get published. */
