@@ -108,7 +108,7 @@ it('pages through every message once, newest batch first', async () => {
 it('filters and counts by status, and shows the history of a message', async () => {
   const { get } = await signedInTenant('acme', [2]);
   const store = newStore();
-  const [first] = await store.claim((await publishedIds(store)).slice(0, 1));
+  const [first] = await store.claim((await publishedIds(store)).slice(0, 1), ['fake']);
   await store.finish(first!, { outcome: 'permanent_failure', reason: 'rejected' });
 
   expect((await get('/messages/counts')).body).toEqual({ pending: 1, processing: 0, delivered: 0, failed: 1 });

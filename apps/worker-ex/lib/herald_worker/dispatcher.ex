@@ -22,7 +22,9 @@ defmodule HeraldWorker.Dispatcher do
   def init(config) do
     # So the supervisor's shutdown goes through terminate/2, which waits for running sends.
     Process.flag(:trap_exit, true)
+    Logger.info("Sending channels: #{Enum.join(channels(), ", ")}")
     send(self(), :tick)
+
     # Monotonic time can be negative, so start from "now" rather than 0: recover on the first tick.
     now = System.monotonic_time(:millisecond)
     {:ok, %{config: config, in_flight: %{}, next_recovery: now, timer: nil}}
@@ -43,7 +45,7 @@ defmodule HeraldWorker.Dispatcher do
         if jobs == [] do
           state
         else
-          claimed = Store.claim(Enum.map(jobs, & &1.message_id))
+          claimed = Store.claim(Enum.map(jobs, & &1.message_id), channels())
           state = Enum.reduce(claimed, state, &start_delivery/2)
           # Safe before sending: the database now says `processing`, so a crash is recovered.
           Queue.ack(jobs)
@@ -166,6 +168,9 @@ defmodule HeraldWorker.Dispatcher do
         {:transient_failure, "No answer from the provider in #{timeout_ms}ms"}
     end
   end
+
+  # Only these are claimed. Messages for other channels are left for a worker that has them.
+  defp channels, do: Map.keys(@adapters)
 
   defp schedule(state, delay_ms) do
     %{state | timer: Process.send_after(self(), :tick, delay_ms)}

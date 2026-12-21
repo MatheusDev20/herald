@@ -23,6 +23,10 @@ export class DeliveryWorker implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly inFlight = new Set<Promise<void>>();
   private stopping = false;
   private loop?: Promise<void>;
+  /** Only these are claimed. Messages for other channels are left for a worker that has them. */
+  private get channels() {
+    return Object.keys(this.adapters);
+  }
 
   constructor(
     @Inject(MessageStore) private readonly store: MessageStore,
@@ -32,6 +36,7 @@ export class DeliveryWorker implements OnApplicationBootstrap, OnModuleDestroy {
   ) {}
 
   onApplicationBootstrap() {
+    this.logger.log(`Sending channels: ${this.channels.join(', ')}`);
     this.loop = this.run();
   }
 
@@ -57,7 +62,10 @@ export class DeliveryWorker implements OnApplicationBootstrap, OnModuleDestroy {
         const free = this.config.WORKER_CONCURRENCY - this.inFlight.size;
         const jobs = await this.queue.receive(free);
         if (jobs.length > 0) {
-          for (const message of await this.store.claim(jobs.map((job) => job.messageId))) {
+          for (const message of await this.store.claim(
+            jobs.map((job) => job.messageId),
+            this.channels,
+          )) {
             this.start(message);
           }
           // Safe before sending: the database now says `processing`, so a crash is recovered.

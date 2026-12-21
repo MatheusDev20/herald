@@ -62,8 +62,12 @@ export class MessageStore {
   /**
    * pending → processing. Returns only the messages this call moved, so when the queue delivers
    * an ID twice, just one worker gets to send it.
+   *
+   * Only messages for `channels` (the ones the calling worker can send) are claimed. The rest stay
+   * pending for a worker that can, e.g. a newer one during a deploy, and are published again after
+   * REQUEUE_AFTER_MS.
    */
-  async claim(ids: string[]): Promise<ClaimedMessage[]> {
+  async claim(ids: string[], channels: readonly string[]): Promise<ClaimedMessage[]> {
     return this.db.transaction(async (tx) => {
       const claimed = await tx
         .update(messages)
@@ -77,6 +81,7 @@ export class MessageStore {
           and(
             eq(batches.id, messages.batchId),
             inArray(messages.id, ids),
+            inArray(batches.channel, [...channels]),
             eq(messages.status, 'pending'),
             lte(messages.nextAttemptAt, sql`now()`),
           ),

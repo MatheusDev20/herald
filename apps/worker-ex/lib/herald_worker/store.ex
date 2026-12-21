@@ -65,11 +65,14 @@ defmodule HeraldWorker.Store do
   @doc """
   pending → processing. Returns only the messages this call moved, so when the queue delivers
   an ID twice, just one worker gets to send it.
-  """
-  @spec claim([String.t()]) :: [claimed()]
-  def claim([]), do: []
 
-  def claim(ids) do
+  Only messages for `channels` (the ones the calling worker can send) are claimed. The rest stay
+  pending for a worker that can, and are published again after REQUEUE_AFTER_MS.
+  """
+  @spec claim([String.t()], [String.t()]) :: [claimed()]
+  def claim([], _channels), do: []
+
+  def claim(ids, channels) do
     transaction(fn conn ->
       %Postgrex.Result{rows: rows} =
         Postgrex.query!(
@@ -80,11 +83,12 @@ defmodule HeraldWorker.Store do
           FROM batches b
           WHERE b.id = m.batch_id
             AND m.id = ANY($1::text[]::uuid[])
+            AND b.channel = ANY($2::text[])
             AND m.status = 'pending'
             AND m.next_attempt_at <= now()
           RETURNING m.id::text, m.recipient, m.payload, m.attempts, b.channel
           """,
-          [ids]
+          [ids, channels]
         )
 
       claimed =

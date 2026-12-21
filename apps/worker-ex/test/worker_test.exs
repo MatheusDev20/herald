@@ -86,6 +86,20 @@ defmodule HeraldWorker.WorkerTest do
     assert wait_until_done(batch) == [{"delivered", nil, ["lost", "delivered"]}]
   end
 
+  test "leaves a message for a channel it can't send to a worker that can" do
+    other = submit([%{}])
+    query!("UPDATE batches SET channel = 'whatsapp' WHERE id = $1::text::uuid", [other])
+    fake = submit([%{}])
+
+    # The fake message is delivered while the whatsapp one is left alone.
+    assert wait_until_done(fake) == [{"delivered", nil, ["delivered"]}]
+
+    assert query!(
+             "SELECT status::text, attempts FROM messages WHERE batch_id = $1::text::uuid",
+             [other]
+           ) == [["pending", 0]]
+  end
+
   defp submit(payloads) do
     [[tenant]] = query!("INSERT INTO tenants (name) VALUES ('ex-test') RETURNING id::text", [])
 
