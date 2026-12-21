@@ -39,18 +39,18 @@ Phrasing (EARS style):
 | FR-L05 | The system must send a batch at a time the tenant schedules. | Roadmap, optional extensions | Not part of the core journey. The roadmap only allows it after Task 12. |
 | FR-L06 | The system must enforce message quotas per tenant plan. | Roadmap, optional extensions | No plans or billing in V1. The roadmap only allows it after Task 12. |
 | FR-L07 | The system must let a company sign up and create its own tenant. | FR-07 | Operator-created tenants are enough while there are few tenants. |
-| FR-L08 | The system must provide a UI for tenants to submit and track batches. | Roadmap, Task 2 | Tenants are backend systems, and the API covers the whole journey. |
+| FR-L08 | The system must provide a UI for tenants to submit and track batches. | Roadmap, Task 2 | Tenants are backend systems, and the API covers the whole journey. **Partly built:** a read-only web app for tracking ([ADR 0003](adr/0003-web-app-and-sessions.md)). Submitting stays deferred. |
 | FR-L09 | The system must let the tenant choose the delivery guarantee (at-least-once or at-most-once) per batch. | characteristics.md, Q2 | One rule (at-least-once) for every message is simpler for V1. |
 
 ## Open questions
 
-Questions that block a requirement from being written precisely.
+Questions that blocked a requirement from being written precisely, and where they were answered.
 
-- Which checks run before accept (FR-04) and which after (FR-03)? E.g. request shape before, per-message channel rules after.
-- How does the tenant see messages that failed validation: as normal failed messages with a reason, or as a separate list? (FR-03, FR-06)
-- Retry policy numbers: how many attempts, what backoff, and how long counts as an "extended" outage? (FR-12, FR-14; Task 3)
-- How long is an idempotency key remembered? (FR-09)
-- What counts as "stuck in processing", and after how long? (FR-15; Task 3)
+- Which checks run before accept (FR-04) and which after (FR-03)? **Answered:** the request's shape before, the channel's rules per message after, in the worker.
+- How does the tenant see messages that failed validation? **Answered:** as normal failed messages, with the code `invalid_message` and a reason ([Q3](characteristics.md#q3-what-states-can-a-notification-be-in)).
+- Retry policy numbers? **Answered:** 5 attempts, waits of 10 s, 30 s, 2 min and 10 min ([Q7](characteristics.md#q7-which-failures-are-transient-and-which-are-permanent-how-many-retries-and-what-happens-after-the-last-one)).
+- How long is an idempotency key remembered? **Answered:** 24 hours ([Q2](characteristics.md#q2-which-is-worse-a-duplicate-send-or-a-missed-one-what-makes-two-requests-the-same)), not built yet: keys are kept forever.
+- What counts as "stuck in processing"? **Answered:** 60 s without a result ([Q8](characteristics.md#q8-if-the-worker-crashes-mid-delivery-what-happens-to-the-message)).
 
 ## Parked for Task 3 (non-functional)
 

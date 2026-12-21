@@ -1,0 +1,40 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: herald
+      POSTGRES_PASSWORD: herald
+      POSTGRES_DB: herald
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - herald_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "herald", "-h", "127.0.0.1"]
+      interval: 1s
+      retries: 30
+  redis:
+    image: redis:8-alpine
+    ports:
+      - "127.0.0.1:6380:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 1s
+      retries: 30
+  # A UI for Redis: http://localhost:5541. Herald's Redis is already added, as "Herald".
+  # Inside this network it's redis:6379; localhost:6380 only works from the host.
+  redisinsight:
+    image: redis/redisinsight:latest
+    depends_on:
+      - redis
+    environment:
+      RI_REDIS_HOST: redis
+      RI_REDIS_PORT: "6379"
+      RI_REDIS_ALIAS: Herald
+    ports:
+      - "127.0.0.1:5541:5540"
+    volumes:
+      - redisinsight_data:/data
+volumes:
+  herald_data:
+  redisinsight_data:

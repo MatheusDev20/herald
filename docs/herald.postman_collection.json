@@ -1,0 +1,179 @@
+{
+  "info": {
+    "name": "Herald (local)",
+    "description": "Run the requests in order. The API key and batch ID are saved for you.\n\nNeeds `pnpm api` and `pnpm worker` running.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{apiKey}}", "type": "string" }]
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000" },
+    { "key": "adminKey", "value": "local-admin-key" },
+    { "key": "apiKey", "value": "" },
+    { "key": "tenantId", "value": "" },
+    { "key": "batchId", "value": "" },
+    { "key": "idempotencyKey", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Create tenant",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 201', () => pm.response.to.have.status(201));",
+              "if (pm.response.code === 201) {",
+              "  pm.collectionVariables.set('apiKey', pm.response.json().apiKey);",
+              "  pm.collectionVariables.set('tenantId', pm.response.json().id);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "auth": { "type": "noauth" },
+        "header": [{ "key": "X-Admin-Key", "value": "{{adminKey}}" }],
+        "url": { "raw": "{{baseUrl}}/tenants", "host": ["{{baseUrl}}"], "path": ["tenants"] },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Acme\"\n}",
+          "options": { "raw": { "language": "json" } }
+        }
+      }
+    },
+    {
+      "name": "2. Send one message",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.collectionVariables.set('idempotencyKey', pm.variables.replaceIn('{{$guid}}'));"]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 202', () => pm.response.to.have.status(202));",
+              "if (pm.response.code === 202) pm.collectionVariables.set('batchId', pm.response.json().batchId);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "url": { "raw": "{{baseUrl}}/batches", "host": ["{{baseUrl}}"], "path": ["batches"] },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"idempotencyKey\": \"{{idempotencyKey}}\",\n  \"channel\": \"fake\",\n  \"messages\": [\n    { \"recipient\": \"ana\", \"payload\": { \"text\": \"Hello from Herald\" } }\n  ]\n}",
+          "options": { "raw": { "language": "json" } }
+        }
+      }
+    },
+    {
+      "name": "3. Track the batch",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.test('status is 200', () => pm.response.to.have.status(200));"]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "description": "Shows the batch sent last. Send again until `complete` is true.",
+        "url": { "raw": "{{baseUrl}}/batches/{{batchId}}", "host": ["{{baseUrl}}"], "path": ["batches", "{{batchId}}"] }
+      }
+    },
+    {
+      "name": "4. Same batch again (same batch ID)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 202', () => pm.response.to.have.status(202));",
+              "pm.test('returns the original batch', () => pm.expect(pm.response.json().batchId).to.eql(pm.collectionVariables.get('batchId')));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "description": "Reuses the idempotency key from request 2, so run it before request 5.",
+        "url": { "raw": "{{baseUrl}}/batches", "host": ["{{baseUrl}}"], "path": ["batches"] },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"idempotencyKey\": \"{{idempotencyKey}}\",\n  \"channel\": \"fake\",\n  \"messages\": [\n    { \"recipient\": \"ana\", \"payload\": { \"text\": \"Hello from Herald\" } }\n  ]\n}",
+          "options": { "raw": { "language": "json" } }
+        }
+      }
+    },
+    {
+      "name": "5. Send messages that fail",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.collectionVariables.set('idempotencyKey', pm.variables.replaceIn('{{$guid}}'));"]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 202', () => pm.response.to.have.status(202));",
+              "if (pm.response.code === 202) pm.collectionVariables.set('batchId', pm.response.json().batchId);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "description": "Then use request 3 to watch it. The always-failing message takes about 13 minutes to use its 5 attempts.",
+        "url": { "raw": "{{baseUrl}}/batches", "host": ["{{baseUrl}}"], "path": ["batches"] },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"idempotencyKey\": \"{{idempotencyKey}}\",\n  \"channel\": \"fake\",\n  \"messages\": [\n    { \"recipient\": \"recovers-on-2nd-attempt\", \"payload\": { \"simulate\": \"transient\", \"times\": 1 } },\n    { \"recipient\": \"rejected\", \"payload\": { \"simulate\": \"permanent\" } },\n    { \"recipient\": \"breaks-channel-rules\", \"payload\": { \"simulate\": \"nonsense\" } },\n    { \"recipient\": \"always-failing\", \"payload\": { \"simulate\": \"transient\" } }\n  ]\n}",
+          "options": { "raw": { "language": "json" } }
+        }
+      }
+    },
+    {
+      "name": "6. Create a web app user",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.test('status is 201', () => pm.response.to.have.status(201));"]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "auth": { "type": "noauth" },
+        "description": "Creates a user for the tenant from request 1. Sign in at http://localhost:5173 with this email and password. Each email works only once.",
+        "header": [{ "key": "X-Admin-Key", "value": "{{adminKey}}" }],
+        "url": { "raw": "{{baseUrl}}/tenants/{{tenantId}}/users", "host": ["{{baseUrl}}"], "path": ["tenants", "{{tenantId}}", "users"] },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"ana@acme.test\",\n  \"password\": \"herald-local\"\n}",
+          "options": { "raw": { "language": "json" } }
+        }
+      }
+    }
+  ]
+}
