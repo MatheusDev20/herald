@@ -37,6 +37,8 @@ WORKER=elixir pnpm dev   # the Elixir worker in apps/worker-ex (needs Elixir 1.2
 WORKER=both pnpm dev     # both, competing for the same messages
 ```
 
+Shortcuts with the Redis queue: `pnpm dev:node:redis` and `pnpm dev:elixir:redis`.
+
 See [apps/worker-ex](apps/worker-ex/README.md) for what the Elixir worker is for.
 
 With Postman, import [herald.postman_collection.json](docs/herald.postman_collection.json) and send
