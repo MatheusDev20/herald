@@ -20,6 +20,7 @@ export class RedisQueue implements JobQueue {
     await client.connect();
     const queue = new RedisQueue(client, stream, visibilityMs);
     await queue.createGroup();
+    await queue.removeConsumers((c) => c.pending === 0 && c.idle > visibilityMs);
     return queue;
   }
 
@@ -58,8 +59,25 @@ export class RedisQueue implements JobQueue {
   }
 
   async close() {
-    if (this.client.isReady) await this.client.close();
-    else this.client.destroy();
+    if (!this.client.isReady) return this.client.destroy();
+    // Holding jobs means they weren't acked: keep the consumer, so XAUTOCLAIM can hand them on.
+    await this.removeConsumers((c) => c.name === this.consumer && c.pending === 0);
+    await this.client.close();
+  }
+
+  /**
+   * Every worker joins the group as a new consumer, and Redis never forgets one. Removing a
+   * consumer that holds no jobs is safe: if it was still alive, its next read recreates it.
+   * One that holds jobs is kept, because removing it would drop them from the pending list.
+   * On startup this clears workers that stopped without closing, once others claimed their jobs.
+   */
+  private async removeConsumers(
+    shouldRemove: (consumer: { name: string; pending: number; idle: number }) => boolean,
+  ) {
+    const consumers = await this.client.xInfoConsumers(this.stream, GROUP);
+    for (const consumer of consumers.filter(shouldRemove)) {
+      await this.client.xGroupDelConsumer(this.stream, GROUP, consumer.name);
+    }
   }
 
   private async createGroup() {
