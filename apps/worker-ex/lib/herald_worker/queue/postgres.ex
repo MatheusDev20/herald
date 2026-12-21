@@ -1,4 +1,4 @@
-defmodule HeraldWorker.Queue do
+defmodule HeraldWorker.Queue.Postgres do
   @moduledoc """
   The Postgres job queue, the same as apps/backend/src/queue/postgres-queue.ts. It carries only
   message IDs, may deliver one twice, and redelivers a job that was received but never acked.
@@ -8,9 +8,9 @@ defmodule HeraldWorker.Queue do
   # A received job that isn't acked within this time is given to someone else.
   @visibility_ms 30_000
 
-  @type job :: %{message_id: String.t(), receipt: integer()}
+  @behaviour HeraldWorker.Queue
 
-  @spec publish([String.t()]) :: :ok
+  @impl true
   def publish([]), do: :ok
 
   def publish(message_ids) do
@@ -24,7 +24,7 @@ defmodule HeraldWorker.Queue do
   end
 
   @doc "Up to `limit` jobs, without waiting for more to arrive."
-  @spec receive_jobs(non_neg_integer()) :: [job()]
+  @impl true
   def receive_jobs(limit) when limit <= 0, do: []
 
   def receive_jobs(limit) do
@@ -53,7 +53,7 @@ defmodule HeraldWorker.Queue do
     for [id, message_id] <- rows, do: %{message_id: message_id, receipt: id}
   end
 
-  @spec ack([job()]) :: :ok
+  @impl true
   def ack([]), do: :ok
 
   def ack(jobs) do

@@ -11,7 +11,6 @@ Tangential ideas, parked so they don't derail the current task (see the working 
   ever deleted. Waits for a retention requirement.
 - **Record which worker made each attempt** (e.g. a `worker` column on `delivery_attempts`), to
   compare the Node and Elixir workers from the database instead of the logs.
-- **Redis queue in the Elixir worker.** It only supports `QUEUE=postgres`.
 - **Postgres row-level security** as a second line of tenant isolation
   ([Q4](docs/characteristics.md#q4-what-does-tenant-isolation-mean-separate-dbs-separate-schemas-or-a-tenant_id-column)).
 - **`LISTEN/NOTIFY` instead of polling** in the relay, if delivery latency ever needs to be well

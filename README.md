@@ -105,10 +105,14 @@ Postgres always holds the truth. The queue only carries IDs, so it may lose or r
 
 ## Swap the queue
 
-Set `QUEUE=postgres` or `QUEUE=redis` in `apps/backend/.env` and restart the worker.
+Set `QUEUE=postgres` or `QUEUE=redis` in `apps/backend/.env` and restart the worker, or set it for
+one run: `QUEUE=redis pnpm dev`. Both workers support both queues. With Redis, the jobs are in the
+stream `herald:jobs`: `docker compose exec redis redis-cli XRANGE herald:jobs - +` shows them, and
+`MONITOR` shows every command as it happens.
 
 To add another (SQS, RabbitMQ...):
 
 1. Implement [`JobQueue`](apps/backend/src/queue/job-queue.ts): `publish`, `receive`, `ack`, `close`.
 2. Add it to `apps/backend/src/queue/queue.module.ts` and to `QUEUE` in `apps/backend/src/config.ts`.
 3. Add it to `adapters` in `apps/backend/test/job-queue.test.ts`, which checks what every queue must do.
+4. To use it from the Elixir worker too, implement `HeraldWorker.Queue` in `apps/worker-ex`.

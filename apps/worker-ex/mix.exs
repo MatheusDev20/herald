@@ -7,6 +7,7 @@ defmodule HeraldWorker.MixProject do
       version: "0.1.0",
       elixir: "~> 1.20",
       start_permanent: Mix.env() == :prod,
+      elixirc_paths: if(Mix.env() == :test, do: ["lib", "test/support"], else: ["lib"]),
       deps: deps()
     ]
   end
@@ -23,7 +24,8 @@ defmodule HeraldWorker.MixProject do
   defp deps do
     [
       {:postgrex, "~> 0.20"},
-      {:jason, "~> 1.4"}
+      {:jason, "~> 1.4"},
+      {:redix, "~> 1.5"}
     ]
   end
 end

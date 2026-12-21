@@ -16,8 +16,12 @@ WORKER=elixir pnpm dev              # or with the API and web app
 ```
 
 It reads `apps/backend/.env`, like the Node worker. Variables set in the shell win, e.g.
-`WORKER_CONCURRENCY=5 pnpm worker:ex`. Only `QUEUE=postgres` is supported; with `redis` it
-refuses to start, because it would never see a job.
+`WORKER_CONCURRENCY=5 pnpm worker:ex`. It supports both queues, `QUEUE=postgres` and
+`QUEUE=redis`.
+
+With Redis, it joins the same stream (`herald:jobs`) and consumer group (`workers`) as the Node
+worker. So with `QUEUE=redis WORKER=both pnpm dev`, the two are consumers in one group, and Redis
+splits the jobs between them.
 
 Its log lines are tagged `[elixir]`. To see which worker sent a message, compare the logs:
 both print `Sent <message id> to <recipient>`.
@@ -37,7 +41,9 @@ Run that once first, and don't run both suites at the same time.
 | Node (`apps/backend/src`)       | Elixir (`lib/herald_worker`)                   |
 | ------------------------------- | ---------------------------------------------- |
 | `delivery/message-store.ts`     | `store.ex`: same queries, same state machine   |
-| `queue/postgres-queue.ts`       | `queue.ex`                                     |
+| `queue/job-queue.ts`            | `queue.ex`: the port, as a behaviour           |
+| `queue/postgres-queue.ts`       | `queue/postgres.ex`                            |
+| `queue/redis-queue.ts`          | `queue/redis.ex`: same stream, group, commands |
 | `channels/fake-channel.ts`      | `fake_channel.ex`: same `simulate` and `times` |
 | `delivery/delivery-worker.ts`   | `dispatcher.ex`: same loop                     |
 | `config.ts`                     | `config.ex`: same variables                    |

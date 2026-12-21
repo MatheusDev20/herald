@@ -16,9 +16,18 @@ defmodule HeraldWorker.ConfigTest do
     assert config.send_timeout_ms == 10_000
   end
 
+  test "picks the queue adapter from QUEUE" do
+    env = %{"DATABASE_URL" => "postgres://x@y/z"}
+    assert Config.queue_module(Config.from_env(env)) == HeraldWorker.Queue.Postgres
+
+    redis = Config.from_env(Map.put(env, "QUEUE", "redis"))
+    assert Config.queue_module(redis) == HeraldWorker.Queue.Redis
+    assert redis.redis_url == "redis://localhost:6380"
+  end
+
   test "refuses a queue it doesn't implement" do
-    assert_raise RuntimeError, ~r/only supports QUEUE=postgres/, fn ->
-      Config.from_env(%{"DATABASE_URL" => "postgres://x@y/z", "QUEUE" => "redis"})
+    assert_raise RuntimeError, ~r/QUEUE must be postgres or redis/, fn ->
+      Config.from_env(%{"DATABASE_URL" => "postgres://x@y/z", "QUEUE" => "kafka"})
     end
   end
 

@@ -11,7 +11,7 @@ defmodule HeraldWorker.Dispatcher do
   use GenServer
   require Logger
 
-  alias HeraldWorker.{FakeChannel, Queue, Store}
+  alias HeraldWorker.{Config, FakeChannel, Store}
 
   @relay_limit 500
   @adapters %{"fake" => FakeChannel}
@@ -27,7 +27,8 @@ defmodule HeraldWorker.Dispatcher do
 
     # Monotonic time can be negative, so start from "now" rather than 0: recover on the first tick.
     now = System.monotonic_time(:millisecond)
-    {:ok, %{config: config, in_flight: %{}, next_recovery: now, timer: nil}}
+    state = %{config: config, queue: Config.queue_module(config), in_flight: %{}, timer: nil}
+    {:ok, Map.put(state, :next_recovery, now)}
   end
 
   @impl true
@@ -36,10 +37,13 @@ defmodule HeraldWorker.Dispatcher do
 
     try do
       state = maybe_recover(state)
-      published = Store.publish_due(@relay_limit, state.config.requeue_after_ms, &Queue.publish/1)
+      queue = state.queue
+
+      published =
+        Store.publish_due(@relay_limit, state.config.requeue_after_ms, &queue.publish/1)
 
       free = state.config.worker_concurrency - map_size(state.in_flight)
-      jobs = Queue.receive_jobs(free)
+      jobs = queue.receive_jobs(free)
 
       state =
         if jobs == [] do
@@ -48,7 +52,7 @@ defmodule HeraldWorker.Dispatcher do
           claimed = Store.claim(Enum.map(jobs, & &1.message_id), channels())
           state = Enum.reduce(claimed, state, &start_delivery/2)
           # Safe before sending: the database now says `processing`, so a crash is recovered.
-          Queue.ack(jobs)
+          queue.ack(jobs)
           state
         end
 
