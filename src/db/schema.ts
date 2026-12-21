@@ -1,0 +1,113 @@
+import { sql } from 'drizzle-orm';
+import {
+  bigserial,
+  index,
+  integer,
+  jsonb,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from 'drizzle-orm/pg-core';
+
+const time = (name: string) => timestamp(name, { withTimezone: true });
+
+export const messageStatus = pgEnum('message_status', [
+  'pending',
+  'processing',
+  'delivered',
+  'failed',
+]);
+
+export const failureCode = pgEnum('failure_code', [
+  'invalid_message',
+  'permanent_failure',
+  'retries_exhausted',
+]);
+
+export const attemptOutcome = pgEnum('attempt_outcome', [
+  'delivered',
+  'invalid_message',
+  'transient_failure',
+  'permanent_failure',
+  'lost', // the worker never reported back, so we don't know if it was sent
+]);
+
+export const tenants = pgTable('tenants', {
+  id: uuid().primaryKey().defaultRandom(),
+  name: text().notNull(),
+  apiKeyHash: text('api_key_hash').notNull().unique(),
+  createdAt: time('created_at').notNull().defaultNow(),
+});
+
+export const batches = pgTable(
+  'batches',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    idempotencyKey: text('idempotency_key').notNull(),
+    requestHash: text('request_hash').notNull(),
+    channel: text().notNull(),
+    createdAt: time('created_at').notNull().defaultNow(),
+  },
+  (t) => [unique('batches_tenant_key').on(t.tenantId, t.idempotencyKey)],
+);
+
+/** The source of truth for message state, and the outbox: due `pending` rows get published. */
+export const messages = pgTable(
+  'messages',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    batchId: uuid('batch_id')
+      .notNull()
+      .references(() => batches.id),
+    /** Index in the submitted list, so tenants can match results to input. */
+    position: integer().notNull(),
+    recipient: text().notNull(),
+    payload: jsonb().$type<unknown>().notNull(),
+    status: messageStatus().notNull().default('pending'),
+    attempts: integer().notNull().default(0),
+    nextAttemptAt: time('next_attempt_at').notNull().defaultNow(),
+    /** When the ID was last handed to the queue. Null means it still has to be published. */
+    enqueuedAt: time('enqueued_at'),
+    claimedAt: time('claimed_at'),
+    failureCode: failureCode('failure_code'),
+    failureReason: text('failure_reason'),
+  },
+  (t) => [
+    unique('messages_batch_position').on(t.batchId, t.position),
+    index('messages_due').on(t.nextAttemptAt).where(sql`status = 'pending'`),
+    index('messages_claimed').on(t.claimedAt).where(sql`status = 'processing'`),
+  ],
+);
+
+export const deliveryAttempts = pgTable(
+  'delivery_attempts',
+  {
+    messageId: uuid('message_id')
+      .notNull()
+      .references(() => messages.id),
+    number: integer().notNull(),
+    startedAt: time('started_at').notNull().defaultNow(),
+    finishedAt: time('finished_at'),
+    outcome: attemptOutcome(),
+    reason: text(),
+  },
+  (t) => [primaryKey({ columns: [t.messageId, t.number] })],
+);
+
+/** Used only by PostgresQueue. Deliberately knows nothing about the other tables. */
+export const queueJobs = pgTable(
+  'queue_jobs',
+  {
+    id: bigserial({ mode: 'bigint' }).primaryKey(),
+    messageId: uuid('message_id').notNull(),
+    visibleAt: time('visible_at').notNull().defaultNow(),
+  },
+  (t) => [index('queue_jobs_visible').on(t.visibleAt)],
+);
