@@ -1,4 +1,4 @@
-export const CHANNELS = ['fake'] as const;
+export const CHANNELS = ['fake', 'email'] as const;
 export type Channel = (typeof CHANNELS)[number];
 
 export interface OutgoingMessage {

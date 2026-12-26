@@ -35,6 +35,12 @@ services:
       - "127.0.0.1:5541:5540"
     volumes:
       - redisinsight_data:/data
+  # Catches the email channel's mail instead of sending it. Read it at http://localhost:8026.
+  mailpit:
+    image: axllent/mailpit:v1.35
+    ports:
+      - "127.0.0.1:1026:1025"
+      - "127.0.0.1:8026:8025"
 volumes:
   herald_data:
   redisinsight_data:

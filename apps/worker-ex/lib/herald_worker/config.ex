@@ -9,6 +9,9 @@ defmodule HeraldWorker.Config do
     :database_url,
     queue: "postgres",
     redis_url: "redis://localhost:6380",
+    # Mailpit, which catches every email and sends none.
+    smtp_url: "smtp://localhost:1026",
+    email_from: "herald@herald.test",
     retry_delays_ms: [10_000, 30_000, 120_000, 600_000],
     send_timeout_ms: 10_000,
     stuck_timeout_ms: 60_000,
@@ -37,6 +40,8 @@ defmodule HeraldWorker.Config do
       database_url: Map.get(env, "DATABASE_URL") || raise("DATABASE_URL is not set"),
       queue: Map.get(env, "QUEUE", defaults.queue),
       redis_url: Map.get(env, "REDIS_URL", defaults.redis_url),
+      smtp_url: Map.get(env, "SMTP_URL", defaults.smtp_url),
+      email_from: Map.get(env, "EMAIL_FROM", defaults.email_from),
       retry_delays_ms: delays(Map.get(env, "RETRY_DELAYS_MS")) || defaults.retry_delays_ms,
       send_timeout_ms: positive(env, "SEND_TIMEOUT_MS", defaults.send_timeout_ms),
       stuck_timeout_ms: positive(env, "STUCK_TIMEOUT_MS", defaults.stuck_timeout_ms),
@@ -47,6 +52,9 @@ defmodule HeraldWorker.Config do
 
     if config.stuck_timeout_ms <= config.send_timeout_ms,
       do: raise("STUCK_TIMEOUT_MS must be longer than SEND_TIMEOUT_MS")
+
+    if not HeraldWorker.EmailChannel.email?(config.email_from),
+      do: raise("EMAIL_FROM must be an email address, got #{inspect(config.email_from)}")
 
     queue_module(config)
     config

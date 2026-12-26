@@ -15,7 +15,8 @@ defmodule HeraldWorker.MixProject do
   # Run "mix help compile.app" to learn about applications.
   def application do
     [
-      extra_applications: [:logger],
+      # inets: the tests read Mailpit over HTTP.
+      extra_applications: if(Mix.env() == :test, do: [:logger, :inets], else: [:logger]),
       mod: {HeraldWorker.Application, []}
     ]
   end
@@ -25,7 +26,8 @@ defmodule HeraldWorker.MixProject do
     [
       {:postgrex, "~> 0.20"},
       {:jason, "~> 1.4"},
-      {:redix, "~> 1.5"}
+      {:redix, "~> 1.5"},
+      {:gen_smtp, "~> 1.3"}
     ]
   end
 end

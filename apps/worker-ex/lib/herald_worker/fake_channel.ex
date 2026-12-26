@@ -18,12 +18,13 @@ defmodule HeraldWorker.FakeChannel do
       occupies its own process, so cpuMs sends run in parallel, one per CPU core
   """
 
+  @behaviour HeraldWorker.Channel
+
   require Logger
 
   @simulations ~w(transient permanent lost_reply hang)
 
-  @doc "Returns why the message breaks the channel's rules, or nil if it's fine."
-  @spec validate(map()) :: String.t() | nil
+  @impl true
   def validate(%{payload: payload}) when is_map(payload) do
     cond do
       Map.has_key?(payload, "simulate") and payload["simulate"] not in @simulations ->
@@ -53,9 +54,9 @@ defmodule HeraldWorker.FakeChannel do
     end
   end
 
-  @doc "Raising (or crashing) counts as a transient failure: we can't tell whether it was sent."
-  @spec send_message(map()) :: :delivered | {:transient_failure | :permanent_failure, String.t()}
-  def send_message(%{id: id, recipient: recipient, payload: payload, attempt: attempt}) do
+  @impl true
+  def send_message(message, _config \\ nil) do
+    %{id: id, recipient: recipient, payload: payload, attempt: attempt} = message
     simulate = if attempt <= Map.get(payload, "times", :infinity), do: payload["simulate"]
     burn_cpu(Map.get(payload, "cpuMs", 0))
     # a provider's network latency

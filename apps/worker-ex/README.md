@@ -44,7 +44,9 @@ Run that once first, and don't run both suites at the same time.
 | `queue/job-queue.ts`            | `queue.ex`: the port, as a behaviour           |
 | `queue/postgres-queue.ts`       | `queue/postgres.ex`                            |
 | `queue/redis-queue.ts`          | `queue/redis.ex`: same stream, group, commands |
+| `channels/channel.ts`           | `channel.ex`: the port, as a behaviour         |
 | `channels/fake-channel.ts`      | `fake_channel.ex`: same `simulate` and `times` |
+| `channels/email-channel.ts`     | `email_channel.ex`: same rules, over SMTP      |
 | `delivery/delivery-worker.ts`   | `dispatcher.ex`: same loop                     |
 | `config.ts`                     | `config.ex`: same variables                    |
 
@@ -61,6 +63,8 @@ Run that once first, and don't run both suites at the same time.
 - **Shutdown.** On stop, the dispatcher stops claiming and waits up to `SEND_TIMEOUT_MS` + 5 s
   for running sends, like the Node worker's `onModuleDestroy`.
 - **Error messages.** An invalid payload's reason is worded differently. Node's comes from zod.
+- **SMTP logins.** With a user in `SMTP_URL`, this worker refuses to log in without TLS. Node uses
+  TLS only if the server offers it.
 
 Things to try:
 

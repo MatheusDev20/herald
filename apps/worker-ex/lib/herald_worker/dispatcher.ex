@@ -11,10 +11,10 @@ defmodule HeraldWorker.Dispatcher do
   use GenServer
   require Logger
 
-  alias HeraldWorker.{Config, FakeChannel, Store}
+  alias HeraldWorker.{Config, EmailChannel, FakeChannel, Store}
 
   @relay_limit 500
-  @adapters %{"fake" => FakeChannel}
+  @adapters %{"fake" => FakeChannel, "email" => EmailChannel}
 
   def start_link(config), do: GenServer.start_link(__MODULE__, config, name: __MODULE__)
 
@@ -154,16 +154,16 @@ defmodule HeraldWorker.Dispatcher do
     adapter = Map.fetch!(@adapters, message.channel)
 
     case adapter.validate(message) do
-      nil -> send_with_timeout(adapter, message, config.send_timeout_ms)
+      nil -> send_with_timeout(adapter, message, config)
       reason -> {:invalid_message, reason}
     end
   end
 
   # The send runs in a process of its own, so a timeout can kill it and a crash is just a result.
-  defp send_with_timeout(adapter, message, timeout_ms) do
+  defp send_with_timeout(adapter, message, %{send_timeout_ms: timeout_ms} = config) do
     task =
       Task.Supervisor.async_nolink(HeraldWorker.TaskSupervisor, fn ->
-        adapter.send_message(message)
+        adapter.send_message(message, config)
       end)
 
     case Task.yield(task, timeout_ms) || Task.shutdown(task, :brutal_kill) do

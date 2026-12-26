@@ -38,7 +38,7 @@ Phrasing (EARS style):
 |----|------------------|------------------|---------------------|
 | FR-L01 | The system must accept a batch submitted as a CSV file. | Later, CSV entry point | Needs file storage and asynchronous parsing. JSON covers V1. |
 | FR-L02 | The system must deliver messages through WhatsApp using pre-approved templates with variables. | Later, WhatsApp channel | Needs a real provider and template approval. The fake channel is enough to build and test the core. |
-| FR-L03 | The system must deliver messages through email. | Later, second real channel | Only useful after the first real channel. Adding it later checks that only the adapter changes, not the core. |
+| FR-L03 | The system must deliver messages through email. | Later, second real channel | Only useful after the first real channel. Adding it later checks that only the adapter changes, not the core. **Started:** the `email` adapter exists, but its mail is caught by a local Mailpit. |
 | FR-L04 | The system must accept a batch whose messages use different channels. | Later, mixed-channel batches | V1 batches have exactly one channel, which keeps validation and progress simple. |
 | FR-L05 | The system must send a batch at a time the tenant schedules. | Roadmap, optional extensions | Not part of the core journey. The roadmap only allows it after Task 12. |
 | FR-L06 | The system must enforce message quotas per tenant plan. | Roadmap, optional extensions | No plans or billing in V1. The roadmap only allows it after Task 12. **Partly built:** a weekly limit per tenant (FR-19), but no plans. |

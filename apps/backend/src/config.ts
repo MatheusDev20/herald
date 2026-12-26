@@ -9,6 +9,9 @@ const schema = z
     COOKIE_SECURE: z.stringbool().default(true),
     QUEUE: z.enum(['postgres', 'redis']).default('postgres'),
     REDIS_URL: z.string().default('redis://localhost:6380'),
+    /** Mailpit by default, which catches every email and sends none. */
+    SMTP_URL: z.string().default('smtp://localhost:1026'),
+    EMAIL_FROM: z.email().default('herald@herald.test'),
     PORT: z.coerce.number().int().default(3000),
     RETRY_DELAYS_MS: z
       .string()

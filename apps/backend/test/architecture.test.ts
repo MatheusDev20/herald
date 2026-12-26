@@ -39,7 +39,7 @@ it('only the wiring knows concrete queues and channels', () => {
   const violations = files
     .filter(({ file }) => !basename(file).endsWith('.module.ts'))
     .flatMap(({ file, imports }) =>
-      imports.filter((t) => /(postgres|redis)-queue|fake-channel/.test(t)).map((t) => `${file} imports ${t}`),
+      imports.filter((t) => /(postgres|redis)-queue|(fake|email)-channel/.test(t)).map((t) => `${file} imports ${t}`),
     );
   expect(violations).toEqual([]);
 });

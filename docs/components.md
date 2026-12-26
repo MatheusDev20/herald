@@ -28,14 +28,14 @@ and what it may depend on. The dependency rules are enforced by
 | `limits` | Showing a tenant its limits in the web app | (reads `tenants`) | `batches`, `tenants`, `users` |
 | `batches` | Accepting batches (idempotency, all or nothing, `max_unfinished`, `max_weekly`) and reporting a batch to the API | `batches`, and inserts `messages` | `db`, `tenants`, `channels` |
 | `messages` | Listing, filtering and counting messages for the web app | (reads `messages`, `delivery_attempts`) | `db`, `tenants`, `users` |
-| `channels` | The port to providers, and its adapters (`fake`) | nothing | nothing |
+| `channels` | The port to providers, and its adapters (`fake`, `email`) | nothing | nothing |
 | `queue` | The port to a job queue, and its adapters (Postgres, Redis) | `queue_jobs` | `db` |
 | `delivery` | The worker: relay, claim (within `max_processing`), send, record, retry, recover | Status of `messages`, `delivery_attempts` | `db`, `channels`, `queue` |
 
 Two rules on top of the table:
 
 - **Only the wiring knows the adapters.** Code depends on the `ChannelAdapter` and `JobQueue`
-  ports. Only the `*.module.ts` files name `FakeChannel`, `PostgresQueue` or `RedisQueue`.
+  ports. Only the `*.module.ts` files name `FakeChannel`, `EmailChannel`, `PostgresQueue` or `RedisQueue`.
 - **The API never imports `delivery`, and the worker never imports the HTTP modules.** They meet
   only in the database.
 

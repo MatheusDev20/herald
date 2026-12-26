@@ -31,6 +31,18 @@ defmodule HeraldWorker.ConfigTest do
     end
   end
 
+  test "reads the email settings, and refuses a sender that isn't an address" do
+    env = %{"DATABASE_URL" => "postgres://x@y/z"}
+    assert Config.from_env(env).smtp_url == "smtp://localhost:1026"
+
+    assert Config.from_env(Map.put(env, "EMAIL_FROM", "hi@acme.test")).email_from ==
+             "hi@acme.test"
+
+    assert_raise RuntimeError, ~r/EMAIL_FROM/, fn ->
+      Config.from_env(Map.put(env, "EMAIL_FROM", "Acme"))
+    end
+  end
+
   test "refuses a stuck timeout shorter than the send timeout" do
     assert_raise RuntimeError, ~r/STUCK_TIMEOUT_MS/, fn ->
       Config.from_env(%{"DATABASE_URL" => "postgres://x@y/z", "STUCK_TIMEOUT_MS" => "5000"})

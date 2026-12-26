@@ -4,7 +4,8 @@ A multi-tenant notification platform, built to practise architecture. Tenants su
 messages, Herald delivers them in the background and reports what happened. The design notes are
 in [docs/](docs/getting-started.md).
 
-Everything runs locally, and the only channel is a fake one.
+Everything runs locally. There are two channels: `fake`, which simulates a provider, and `email`,
+whose mail is caught by a local [Mailpit](https://mailpit.axllent.org) inbox and never sent.
 
 ## Run it
 
@@ -13,7 +14,7 @@ Needs Node 24, pnpm and Docker.
 ```sh
 cp apps/backend/.env.example apps/backend/.env
 pnpm install
-pnpm db:up        # Postgres on 5433, Redis on 6380, RedisInsight on http://localhost:5541
+pnpm db:up        # Postgres on 5433, Redis on 6380, RedisInsight on http://localhost:5541, Mailpit on http://localhost:8026
 pnpm db:migrate
 pnpm build
 pnpm api          # terminal 1
@@ -72,6 +73,21 @@ curl -s localhost:3000/tenants/<tenantId>/users -H 'X-Admin-Key: local-admin-key
 
 `simulate` can be `transient`, `permanent`, `lost_reply` or `hang`. `times` limits it to the first
 N attempts. See [fake-channel.ts](apps/backend/src/channels/fake-channel.ts).
+
+To send an email, use the `email` channel, then read it at http://localhost:8026. The payload takes
+`subject` and `text`, `html` or both:
+
+```sh
+curl -s localhost:3000/batches -H "Authorization: Bearer $KEY" --json '{
+  "idempotencyKey": "email-1",
+  "channel": "email",
+  "messages": [
+    { "recipient": "ana@example.test", "payload": { "subject": "Hi", "text": "Hello from Herald" } }
+  ]
+}'
+```
+
+Both workers send it. `SMTP_URL` picks the mail server: pointing it at a real one sends real email.
 
 Each tenant has three limits, shown on the web app's Limits page:
 
