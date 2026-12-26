@@ -44,7 +44,7 @@ flowchart TB
   publishes them (the outbox, [ADR 0002](../adr/0002-postgres-queue-and-outbox.md)).
 - **The queue is replaceable.** With `QUEUE=postgres` it's a table in the same database. With
   `QUEUE=redis` it's a separate container.
-- **The worker is replaceable too.** The Node and Elixir workers run the same SQL, and can run one
+- **The worker is replaceable too.** Hermes (Node) and Iris (Elixir) run the same SQL, and can run one
   at a time or together.
 
 **Locally** everything runs on one machine: Postgres and Redis in Docker (`compose.yaml`), the

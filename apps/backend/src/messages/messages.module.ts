@@ -1,7 +1,7 @@
 import { Controller, Get, Inject, Module, Param, ParseUUIDPipe, Query, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
-import { CHANNELS } from '../channels/channel.js';
-import { messageStatus } from '../db/schema.js';
+import { CHANNELS } from '@herald/shared/channels';
+import { messageStatus } from '@herald/shared/db/schema';
 import { parseBody } from '../parse-body.js';
 import { TenantId } from '../tenants/auth.js';
 import { SessionGuard } from '../users/session.guard.js';

@@ -2,8 +2,8 @@
 
 Task 7 of the [roadmap](getting-started.md). The tables, who owns them, the states a message goes
 through, and what has to happen atomically. The schema is
-[`schema.ts`](../apps/backend/src/db/schema.ts), and every status change is in
-[`message-store.ts`](../apps/backend/src/delivery/message-store.ts).
+[`schema.ts`](../packages/shared/src/db/schema.ts), and every status change is in
+[`message-store.ts`](../apps/hermes/src/delivery/message-store.ts).
 
 ## Tables
 

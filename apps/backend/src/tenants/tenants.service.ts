@@ -1,8 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { desc, eq } from 'drizzle-orm';
-import { DB, type Db } from '../db/db.module.js';
-import { apiKeys, tenants } from '../db/schema.js';
+import { DB, type Db } from '@herald/shared/db/db.module';
+import { apiKeys, tenants } from '@herald/shared/db/schema';
 
 // A plain hash is enough here: the key is 256 random bits, not a guessable password.
 const hashKey = (key: string) => createHash('sha256').update(key).digest('hex');

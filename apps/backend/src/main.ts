@@ -1,4 +1,4 @@
-import { CONFIG, type Config } from './config.js';
+import { CONFIG, type Config } from '@herald/shared/config';
 import { createApi } from './create-api.js';
 
 const app = await createApi();

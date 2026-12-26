@@ -8,7 +8,7 @@ import {
   type ExecutionContext,
 } from '@nestjs/common';
 import type { Request } from 'express';
-import { CONFIG, type Config } from '../config.js';
+import { CONFIG, type Config } from '@herald/shared/config';
 import { TenantsService } from './tenants.service.js';
 
 export type TenantRequest = Request & { tenantId?: string };

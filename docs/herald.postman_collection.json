@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Herald (local)",
-    "description": "Run the requests in order. The API key and batch ID are saved for you.\n\nNeeds `pnpm api` and `pnpm worker` running.",
+    "description": "Run the requests in order. The API key and batch ID are saved for you.\n\nNeeds `pnpm api` and `pnpm hermes` running.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {

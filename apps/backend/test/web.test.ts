@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { createApi } from '../src/create-api.js';
-import { clearDatabase, db, newStore, pool, publishedIds } from './helpers.js';
+import { clearDatabase, db, pool } from './helpers.js';
 
 let api: Awaited<ReturnType<typeof createApi>>;
 let url: string;
@@ -107,9 +107,15 @@ it('pages through every message once, newest batch first', async () => {
 
 it('filters and counts by status, and shows the history of a message', async () => {
   const { get } = await signedInTenant('acme', [2]);
-  const store = newStore();
-  const [first] = await store.claim((await publishedIds(store)).slice(0, 1), ['fake']);
-  await store.finish(first!, { outcome: 'permanent_failure', reason: 'rejected' });
+  // What a worker writes when the provider rejects a message.
+  const { rows } = await db.execute<{ id: string }>(sql`
+    update messages set status = 'failed', attempts = 1,
+      failure_code = 'permanent_failure', failure_reason = 'rejected'
+    where position = 0 returning id`);
+  const [first] = rows;
+  await db.execute(sql`
+    insert into delivery_attempts (message_id, number, finished_at, outcome, reason)
+    values (${first!.id}, 1, now(), 'permanent_failure', 'rejected')`);
 
   expect((await get('/messages/counts')).body).toEqual({ pending: 1, processing: 0, delivered: 0, failed: 1 });
   const failed = (await get('/messages?status=failed')).body.messages;

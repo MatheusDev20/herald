@@ -1,8 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, eq, gt, lt, sql } from 'drizzle-orm';
-import { DB, type Db } from '../db/db.module.js';
-import { sessions, tenants, users } from '../db/schema.js';
+import { DB, type Db } from '@herald/shared/db/db.module';
+import { sessions, tenants, users } from '@herald/shared/db/schema';
 import { hashPassword, verifyPassword } from './password.js';
 
 export const SESSION_DAYS = 7;

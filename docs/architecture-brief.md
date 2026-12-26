@@ -90,7 +90,7 @@ Three decisions where something real was given up:
 
 ## Shape of the system
 
-A modular monolith with two processes, the API and the worker, that share one codebase and talk
+A modular monolith with two processes, the API and the worker, that share one repo and talk
 only through Postgres ([ADR 0001](adr/0001-architecture-style.md)). The modules and their rules
 are in [components.md](components.md), the tables and states in [data-model.md](data-model.md),
 and the diagrams in [diagrams/](diagrams/).

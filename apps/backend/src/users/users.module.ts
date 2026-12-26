@@ -15,7 +15,7 @@ import {
 } from '@nestjs/common';
 import type { CookieOptions, Request, Response } from 'express';
 import { z } from 'zod';
-import { CONFIG, type Config } from '../config.js';
+import { CONFIG, type Config } from '@herald/shared/config';
 import { parseBody } from '../parse-body.js';
 import { AdminGuard } from '../tenants/auth.js';
 import { SESSION_COOKIE, SessionGuard, sessionToken, type SessionRequest } from './session.guard.js';
