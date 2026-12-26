@@ -144,15 +144,20 @@ Each task here adds a capability, includes a test or experiment that proves it, 
 ## Repo layout
 
 ```
+apps/
+  backend/        the API and the worker (NestJS)
+  web/            the web app (Vite, React)
+  worker-ex/      the worker again, in Elixir, to compare
 docs/
   user-journey.md
+  requirements.md
+  characteristics.md
   architecture-brief.md
   components.md
   data-model.md
   adr/
   diagrams/
-  experiments/
-  final-review.md
+  experiments/    (Task 11 onwards)
+  final-review.md (Task 17)
 later.md
-src/
 ```

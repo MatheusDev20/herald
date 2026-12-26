@@ -64,8 +64,8 @@ Which is worse really depends on the message (a duplicate payment notice vs. a m
 
 - **Same key, same contents:** Herald returns the original batch ID and creates nothing (FR-09).
 - **Same key, different contents:** Herald returns `422` and creates nothing. Herald stores a hash of the request body with the key and compares hashes.
-- **Same key while the first request is still being saved:** decided in Task 12 (probably `409`).
-- **Key retention:** 24 hours. After that, the key is forgotten.
+- **Same key while the first request is still being saved:** the second request waits for the first transaction to end, then gets the same batch ID. This was chosen over `409` because the tenant gets the answer it wants without retrying. (Task 12, `batches.service.ts`.)
+- **Key retention:** 24 hours. After that, the key is forgotten. **Not built yet:** keys are currently kept forever, so a resend is never duplicated. Expiring them needs a cleanup job.
 
 **Cost:** a retry with the same key after 24 hours creates a new batch, so every message is sent twice. Expired keys need cleaning up.
 
@@ -122,30 +122,116 @@ Any other transition is a bug.
 - Cost: each progress check counts up to 10k rows. Fine for now; a candidate for "Not optimizing now".
 ### Q4. What does tenant isolation mean: separate DBs, separate schemas, or a `tenant_id` column?
 
+**Decision:** one shared database and schema, with a `tenant_id` column. Every query a tenant can trigger is filtered by the tenant that authenticated.
+
+| Option | Isolation | Cost |
+|--------|-----------|------|
+| A database per tenant | Strongest. A bug can't cross tenants | One migration per tenant, one connection pool per tenant, slow onboarding |
+| A schema per tenant | Strong | Same migration problem, and the number of schemas grows with tenants |
+| **A `tenant_id` column** | Only as strong as the code | One schema, one migration, onboarding is an `INSERT` |
+
+**Why:** a solo developer with a few dozen tenants can't afford per-tenant migrations, and V1 has no customer asking for physical separation.
+
+**Where `tenant_id` lives:** on `batches`, `api_keys`, `users` and `messages`. Attempts reach their tenant through their message, so they don't repeat the column.
+
+**How it's enforced:**
+
+- The tenant comes only from credentials (API key or session), never from the request body or URL.
+- Reads filter by it. Asking for another tenant's batch returns `404`, the same as a batch that doesn't exist, so IDs can't be probed.
+- Tests prove that a tenant can't read another's batches, messages or API keys (`herald.test.ts`, `web.test.ts`).
+
+**Cost:** one missing `WHERE tenant_id = …` leaks data. Nothing in the database stops it. Postgres row-level security would, and is the next step if a leak ever happens or a customer asks for it.
+
 ### Q5. Can one tenant's burst slow everyone else down?
+
+**Not much.** Each tenant has three limits ([ADR 0004](adr/0004-per-tenant-limits.md)):
+
+- **Sending at once** (`max_processing`, 25 by default), across all workers. The rest of a burst waits in Postgres, not in the queue in front of other tenants.
+- **Unfinished messages** (`max_unfinished`, 50,000 by default). A batch that would exceed it gets `429`.
+- **Messages per week** (`max_weekly`, 10,000 by default). A batch that would exceed it gets `429`.
+
+**Measured locally (2026-12-26):** with a 50k backlog from one tenant (before the weekly limit existed), another tenant's single message had its first attempt within 30 ms (3 tries, one Node and one Elixir worker).
+
+**Cost:** a tenant alone on the system can't use every worker slot. And if many tenants burst together, their limits can add up to more than the workers' slots, so they still slow each other down. Taking turns by tenant is the next step.
 
 ### Q6. What is the expected throughput (average and peak)? Which latency matters: the API response or the delivery?
 
+**Assumptions (guesses, revisit in Task 15):**
+
+- 50 tenants, 1M messages a day in total. That's about 12 messages a second on average.
+- Peak: a single 10k-message batch, several of which can arrive close together.
+
+**Both latencies matter, for different people:**
+
+- **API response:** the tenant's system waits for it, so it must stay short even for a full batch. It depends on batch size, because the whole batch is saved before replying (Q1).
+- **Delivery:** the recipient waits for it, but nobody is blocked. Minutes are fine. Hours are not.
+
+The API response is the one Herald can fully control, so it gets a hard target. Delivery depends on the provider, so its target is about how fast Herald *starts* a delivery, not how fast the provider finishes it.
+
 ### Q7. Which failures are transient and which are permanent? How many retries, and what happens after the last one?
+
+**The adapter decides,** because only it understands the provider. The core only sees the outcome.
+
+| Outcome | Examples | What Herald does |
+|---------|----------|------------------|
+| `delivered` | The provider accepted it | Done |
+| `invalid_message` | The payload breaks the channel's rules | `failed`, no retry |
+| `permanent_failure` | The provider rejected the recipient | `failed`, no retry |
+| `transient_failure` | The provider is down, a timeout, a lost reply, an exception | Retry after a backoff |
+| `lost` | The worker disappeared mid-attempt (Q8) | Retry after a backoff |
+
+**When in doubt, it's transient.** If the adapter throws or doesn't answer in time, Herald can't know whether it was sent, so it retries (at-least-once, Q2).
+
+**Retry policy:** 5 attempts, with waits of 10 s, 30 s, 2 min and 10 min between them. That's about 13 minutes from the first attempt to the last. After the last one, the message ends as `failed` with `retries_exhausted` and the last reason.
+
+- The waits are configuration (`RETRY_DELAYS_MS`), so they can change without code.
+- A send that takes longer than 10 s (`SEND_TIMEOUT_MS`) counts as a transient failure.
+
+**Cost:** an outage longer than about 13 minutes fails every message caught in it, and the tenant has to send them again.
 
 ### Q8. If the worker crashes mid-delivery, what happens to the message?
 
+It stays in `processing`, and is recovered.
+
+1. Any worker checks for messages in `processing` for longer than `STUCK_TIMEOUT_MS` (60 s).
+2. It records the attempt as `lost`, and the message goes back to `pending` with a backoff, like a transient failure (Q3, Q7).
+3. If the crashed worker comes back and reports its result late, the result is ignored: the attempt number no longer matches.
+
+The stuck timeout must be longer than the send timeout, or healthy sends would be recovered while they're still running. The configuration refuses to start otherwise.
+
+**Cost:** a message the worker actually sent before crashing is sent again (Q2). A worker that dies right after claiming delays its messages by about a minute.
+
 ## 2. Characteristics and scenarios
 
-Pattern: **when** [situation], [what must happen], **measured by** [number].
+Pattern: **when** [situation], [what must happen], **measured by** [number]. None of the numbers have been measured yet; that's Task 15.
 
 | Characteristic | Scenario | Source |
 |----------------|----------|--------|
-| | | |
+| Durability | When the API has replied `202`, every message in the batch reaches `delivered` or `failed`, even if workers crash. Measured by: 0 messages without a final state after a test where workers are killed mid-batch. | Q1, Q8 |
+| Reliability | When the provider fails transiently, the message is retried and delivered once the provider recovers within the retry window. Measured by: 100% of messages delivered in a test where the provider fails the first 2 attempts. | Q7 |
+| Data integrity | When the same batch is submitted several times at once, exactly one batch is created, and no message is sent by two workers at the same time. Measured by: 1 batch and 0 overlapping attempts in a concurrency test. | Q2 |
+| Tenant isolation | When a tenant asks for another tenant's data, by any route, Herald answers as if it didn't exist. Measured by: 0 leaks in tests covering every read route. | Q4 |
+| Performance (API) | When a tenant submits a 10k-message batch, the API replies within 2 s. Measured by: p99 under 2 s, with 5 batches submitted at once. | Q1, Q6 |
+| Performance (delivery) | When messages are accepted under the average load, delivery starts quickly. Measured by: 99% of messages have a first attempt within 5 s of being accepted. | Q6 |
+| Fairness | When one tenant submits a 10k burst, another tenant's single message isn't stuck behind it. Measured by: its first attempt within 5 s. | Q5 |
+| Simplicity | One developer can run the whole system locally with one command, and change a queue or channel by writing one adapter. | Constraint |
 
 ## 3. Top 3
 
-1.
-2.
-3.
+1. **Durability.** It's the core promise: an accepted message is never lost. Every other characteristic would be meaningless without it.
+2. **Data integrity.** Duplicates and races are the bugs tenants see first, and the hardest to fix later.
+3. **Tenant isolation.** One leak between tenants ends trust in the product.
+
+Performance and fairness matter, but they can be improved later without redesigning anything. These three can't.
 
 ## 4. Not optimizing now
 
 | Characteristic | Reason |
 |----------------|--------|
-| | |
+| High availability | One API, one worker and one database instance. A crash means downtime, but not data loss (durability covers that). Revisit before deploying (Task 16). |
+| Horizontal scalability | Workers can already run several at once, but nothing has been load tested. Wait for numbers (Task 15). |
+| Full fairness between tenants | Per-tenant limits cover one tenant's burst (Q5). Many bursting at once still compete. |
+| Delivery latency | Minutes are acceptable, and the provider dominates it. |
+| Batch progress speed | Progress is counted from up to 10k rows on each read (Q3). Fine until measured otherwise. |
+| Exactly-once delivery | Impossible without the provider's help. At-least-once is the decision (Q2). |
+| Elasticity and cost | No cloud yet. Task 16. |

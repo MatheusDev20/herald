@@ -27,6 +27,10 @@ Phrasing (EARS style):
 | FR-13 | If a delivery attempt fails permanently, then the system must mark the message as failed with the reason and must not retry it. | §1, can't be delivered | |
 | FR-14 | If a message has used all attempts allowed by the retry policy, then the system must mark it as failed with the last failure reason. | §1, maximum retries | Also covers a provider outage that outlasts the retry policy. |
 | FR-15 | If a message stays in processing longer than the stuck timeout, then the system must detect and recover it so that it still ends as delivered or failed. | §2, lost without a status | Timeout set in Task 3. How to recover is decided later. |
+| FR-16 | The system must limit how many of a tenant's messages are being sent at once, and keep the rest waiting. | characteristics.md, Q5 | [ADR 0004](adr/0004-per-tenant-limits.md) |
+| FR-17 | If a batch would take a tenant over its limit of unfinished messages, then the system must return 429 and store nothing. | characteristics.md, Q5 | 422 if the batch alone is over the limit. |
+| FR-18 | The system must show a tenant its limits and current usage, and must let only an operator change them. | characteristics.md, Q5 | |
+| FR-19 | If a batch would take a tenant over its weekly limit of accepted messages, then the system must return 429 and store nothing. | FR-L06, partly | Weeks start on Monday 00:00 UTC. 422 if the batch alone is over the limit. |
 
 ## Later
 
@@ -34,23 +38,23 @@ Phrasing (EARS style):
 |----|------------------|------------------|---------------------|
 | FR-L01 | The system must accept a batch submitted as a CSV file. | Later, CSV entry point | Needs file storage and asynchronous parsing. JSON covers V1. |
 | FR-L02 | The system must deliver messages through WhatsApp using pre-approved templates with variables. | Later, WhatsApp channel | Needs a real provider and template approval. The fake channel is enough to build and test the core. |
-| FR-L03 | The system must deliver messages through email. | Later, second real channel | Only useful after the first real channel. Adding it later checks that only the adapter changes, not the core. |
+| FR-L03 | The system must deliver messages through email. | Later, second real channel | Only useful after the first real channel. Adding it later checks that only the adapter changes, not the core. **Started:** the `email` adapter exists, but its mail is caught by a local Mailpit. |
 | FR-L04 | The system must accept a batch whose messages use different channels. | Later, mixed-channel batches | V1 batches have exactly one channel, which keeps validation and progress simple. |
 | FR-L05 | The system must send a batch at a time the tenant schedules. | Roadmap, optional extensions | Not part of the core journey. The roadmap only allows it after Task 12. |
-| FR-L06 | The system must enforce message quotas per tenant plan. | Roadmap, optional extensions | No plans or billing in V1. The roadmap only allows it after Task 12. |
+| FR-L06 | The system must enforce message quotas per tenant plan. | Roadmap, optional extensions | No plans or billing in V1. The roadmap only allows it after Task 12. **Partly built:** a weekly limit per tenant (FR-19), but no plans. |
 | FR-L07 | The system must let a company sign up and create its own tenant. | FR-07 | Operator-created tenants are enough while there are few tenants. |
-| FR-L08 | The system must provide a UI for tenants to submit and track batches. | Roadmap, Task 2 | Tenants are backend systems, and the API covers the whole journey. |
+| FR-L08 | The system must provide a UI for tenants to submit and track batches. | Roadmap, Task 2 | Tenants are backend systems, and the API covers the whole journey. **Partly built:** a read-only web app for tracking ([ADR 0003](adr/0003-web-app-and-sessions.md)). Submitting stays deferred. |
 | FR-L09 | The system must let the tenant choose the delivery guarantee (at-least-once or at-most-once) per batch. | characteristics.md, Q2 | One rule (at-least-once) for every message is simpler for V1. |
 
 ## Open questions
 
-Questions that block a requirement from being written precisely.
+Questions that blocked a requirement from being written precisely, and where they were answered.
 
-- Which checks run before accept (FR-04) and which after (FR-03)? E.g. request shape before, per-message channel rules after.
-- How does the tenant see messages that failed validation: as normal failed messages with a reason, or as a separate list? (FR-03, FR-06)
-- Retry policy numbers: how many attempts, what backoff, and how long counts as an "extended" outage? (FR-12, FR-14; Task 3)
-- How long is an idempotency key remembered? (FR-09)
-- What counts as "stuck in processing", and after how long? (FR-15; Task 3)
+- Which checks run before accept (FR-04) and which after (FR-03)? **Answered:** the request's shape before, the channel's rules per message after, in the worker.
+- How does the tenant see messages that failed validation? **Answered:** as normal failed messages, with the code `invalid_message` and a reason ([Q3](characteristics.md#q3-what-states-can-a-notification-be-in)).
+- Retry policy numbers? **Answered:** 5 attempts, waits of 10 s, 30 s, 2 min and 10 min ([Q7](characteristics.md#q7-which-failures-are-transient-and-which-are-permanent-how-many-retries-and-what-happens-after-the-last-one)).
+- How long is an idempotency key remembered? **Answered:** 24 hours ([Q2](characteristics.md#q2-which-is-worse-a-duplicate-send-or-a-missed-one-what-makes-two-requests-the-same)), not built yet: keys are kept forever.
+- What counts as "stuck in processing"? **Answered:** 60 s without a result ([Q8](characteristics.md#q8-if-the-worker-crashes-mid-delivery-what-happens-to-the-message)).
 
 ## Parked for Task 3 (non-functional)
 

@@ -1,0 +1,20 @@
+{
+  "name": "herald",
+  "private": true,
+  "packageManager": "pnpm@10.28.2",
+  "scripts": {
+    "db:up": "docker compose up -d --wait",
+    "db:migrate": "pnpm --filter @herald/backend db:migrate",
+    "api": "pnpm --filter @herald/backend api",
+    "worker": "pnpm --filter @herald/backend worker",
+    "worker:ex": "cd apps/worker-ex && mix run --no-halt",
+    "web": "pnpm --filter @herald/web dev",
+    "dev": "sh scripts/dev.sh",
+    "dev:node:redis": "QUEUE=redis WORKER=node sh scripts/dev.sh",
+    "dev:elixir:redis": "QUEUE=redis WORKER=elixir sh scripts/dev.sh",
+    "slow-batch": "node scripts/slow-batch.mjs",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test"
+  }
+}
