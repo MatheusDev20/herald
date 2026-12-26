@@ -1,0 +1,53 @@
+{
+  "name": "@herald/shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./config": {
+      "@herald/source": "./src/config.ts",
+      "types": "./dist/config.d.ts",
+      "default": "./dist/config.js"
+    },
+    "./channels": {
+      "@herald/source": "./src/channels.ts",
+      "types": "./dist/channels.d.ts",
+      "default": "./dist/channels.js"
+    },
+    "./db/db.module": {
+      "@herald/source": "./src/db/db.module.ts",
+      "types": "./dist/db/db.module.d.ts",
+      "default": "./dist/db/db.module.js"
+    },
+    "./db/schema": {
+      "@herald/source": "./src/db/schema.ts",
+      "types": "./dist/db/schema.d.ts",
+      "default": "./dist/db/schema.js"
+    },
+    "./testing": {
+      "@herald/source": "./src/testing.ts",
+      "types": "./dist/testing.d.ts",
+      "default": "./dist/testing.js"
+    }
+  },
+  "scripts": {
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "node --env-file=../../apps/backend/.env node_modules/drizzle-kit/bin.cjs migrate",
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@nestjs/common": "^12.7.3",
+    "drizzle-orm": "^0.45.4",
+    "pg": "^8.23.1",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "@types/pg": "^8.23.1",
+    "drizzle-kit": "^0.31.11",
+    "typescript": "~5.9.3"
+  }
+}

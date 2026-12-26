@@ -40,7 +40,7 @@ that must wait for a backoff.
   returns only the rows it changed, so of two workers holding the same ID, only one sends it.
 - **A worker claims only the channels it can send.** It passes its adapters' names to the claim.
   A message for a channel it doesn't have stays `pending` for a worker that does, e.g. a newer
-  build during a deploy, or the Node worker when the Elixir one lacks an adapter.
+  build during a deploy, or Hermes when Iris lacks an adapter.
 - **Backoff lives in Postgres too** (`next_attempt_at`), so the queue doesn't need delayed
   delivery. IDs are published only when due.
 - **Lost IDs are republished.** A message still `pending` long after it was enqueued
@@ -50,7 +50,7 @@ that must wait for a backoff.
 
 - **Good:** saved and scheduled can't diverge. A crash anywhere loses nothing, it only delays.
 - **Good:** queue adapters are small and dumb. Adding SQS or RabbitMQ means implementing four
-  methods and passing [`job-queue.test.ts`](../../apps/backend/test/job-queue.test.ts).
+  methods and passing [`job-queue.test.ts`](../../apps/hermes/test/job-queue.test.ts).
 - **Good:** any number of workers, in any language, can share the work safely. The Elixir worker
   runs the same SQL next to the Node one.
 - **Bad:** the relay polls the database (every `POLL_INTERVAL_MS`, 500 ms). That's load on the

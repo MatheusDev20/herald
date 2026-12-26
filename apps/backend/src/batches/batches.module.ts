@@ -11,7 +11,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { z } from 'zod';
-import { CHANNELS } from '../channels/channel.js';
+import { CHANNELS } from '@herald/shared/channels';
 import { parseBody } from '../parse-body.js';
 import { TenantGuard, TenantId } from '../tenants/auth.js';
 import { TenantsModule } from '../tenants/tenants.module.js';

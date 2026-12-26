@@ -1,8 +1,8 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, count, desc, eq, sql } from 'drizzle-orm';
-import type { Channel } from '../channels/channel.js';
-import { DB, type Db } from '../db/db.module.js';
-import { batches, deliveryAttempts, messages, messageStatus } from '../db/schema.js';
+import type { Channel } from '@herald/shared/channels';
+import { DB, type Db } from '@herald/shared/db/db.module';
+import { batches, deliveryAttempts, messages, messageStatus } from '@herald/shared/db/schema';
 
 export type MessageStatus = (typeof messageStatus.enumValues)[number];
 

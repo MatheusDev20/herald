@@ -1,8 +1,10 @@
 # Herald — Components
 
-Task 5 of the [roadmap](getting-started.md). The components of `apps/backend`, what each one owns,
-and what it may depend on. The dependency rules are enforced by
-[`architecture.test.ts`](../apps/backend/test/architecture.test.ts).
+Task 5 of the [roadmap](getting-started.md). The components of the API (`apps/backend`) and
+the worker (`apps/hermes`), what each one owns, and what it may depend on. Each app has a test that
+enforces the rules ([API](../apps/backend/test/architecture.test.ts),
+[Hermes](../apps/hermes/test/architecture.test.ts)). `db` and the channel names are in
+`packages/shared`, which both use.
 
 ## Walking through "a tenant submits 10k messages"
 
@@ -36,8 +38,8 @@ Two rules on top of the table:
 
 - **Only the wiring knows the adapters.** Code depends on the `ChannelAdapter` and `JobQueue`
   ports. Only the `*.module.ts` files name `FakeChannel`, `EmailChannel`, `PostgresQueue` or `RedisQueue`.
-- **The API never imports `delivery`, and the worker never imports the HTTP modules.** They meet
-  only in the database.
+- **The API and the worker never import each other.** They're separate apps that meet only in the
+  database. The one exception is Hermes' end-to-end test, which starts the API.
 
 ## Sketch
 
@@ -104,6 +106,6 @@ characteristics.
 - **The worker does have different characteristics.** It needs elasticity (more workers for a
   burst) and fault tolerance (a crash must lose nothing), while the API needs low latency. That's
   why it's a separate process, so it can be scaled, restarted and even rewritten on its own
-  (see [`apps/worker-ex`](../apps/worker-ex/README.md)).
+  (see [`apps/iris`](../apps/iris/README.md)).
 - **What would split them into two quanta:** giving the worker its own store, fed by events from
   the API. Nothing justifies that cost yet ([ADR 0001](adr/0001-architecture-style.md)).

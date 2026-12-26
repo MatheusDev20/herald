@@ -28,11 +28,12 @@ Each option is rated against the top 3 characteristics, plus the cost of running
 **A modular monolith, deployed as two processes: the API and the worker.** Inside it, providers
 and queues sit behind ports (hexagonal), so they can be swapped.
 
-- One codebase, `apps/backend`, with two entry points: `main.ts` and `worker.ts`.
-- They share the database and nothing else: no HTTP calls between them.
-- Modules have explicit dependency rules, checked by
-  [`architecture.test.ts`](../../apps/backend/test/architecture.test.ts)
-  (see [components.md](../components.md)).
+- One repo with an app per process: `apps/backend` (the API) and `apps/hermes` (the worker). They
+  were one app with two entry points until 2026-12-26.
+- They meet only in the database: no HTTP calls between them. `packages/shared` holds its schema,
+  the settings and the channel names.
+- Modules have explicit dependency rules, checked by an
+  `architecture.test.ts` in each app (see [components.md](../components.md)).
 
 ## Consequences
 
@@ -41,7 +42,7 @@ and queues sit behind ports (hexagonal), so they can be swapped.
 - **Good:** the worker scales, restarts and fails on its own. A provider outage never slows the
   API down.
 - **Good:** the ports make adapters cheap: a second queue (Redis) and even a second worker in
-  another language ([`apps/worker-ex`](../../apps/worker-ex/README.md)) were added without
+  another language ([`apps/iris`](../../apps/iris/README.md)) were added without
   touching the core.
 - **Bad:** the database is shared, so a schema change affects both processes, and the database is
   the bottleneck for both.

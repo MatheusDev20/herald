@@ -18,29 +18,30 @@ pnpm db:up        # Postgres on 5433, Redis on 6380, RedisInsight on http://loca
 pnpm db:migrate
 pnpm build
 pnpm api          # terminal 1
-pnpm worker       # terminal 2
+pnpm hermes       # terminal 2
 pnpm web          # terminal 3, http://localhost:5173
 ```
 
 Or, after `pnpm install` and creating `.env`, run everything with one command. It starts the
-databases, migrates, builds the backend, then runs the API, worker and web app together:
+databases, migrates, builds the API and Hermes, then runs the API, a worker and the web app together:
 
 ```sh
 pnpm dev
 ```
 
-`WORKER` picks which worker runs with it:
+There are two workers that do the same job: **Hermes**, in Node, and **Iris**, in Elixir. `WORKER`
+picks which one runs:
 
 ```sh
-pnpm dev                 # the Node worker (default)
-WORKER=none pnpm dev     # no worker: start one yourself with pnpm worker or pnpm worker:ex
-WORKER=elixir pnpm dev   # the Elixir worker in apps/worker-ex (needs Elixir 1.20+)
+pnpm dev                 # Hermes (default)
+WORKER=none pnpm dev     # no worker: start one yourself with pnpm hermes or pnpm iris
+WORKER=iris pnpm dev     # Iris (needs Elixir 1.20+)
 WORKER=both pnpm dev     # both, competing for the same messages
 ```
 
-Shortcuts with the Redis queue: `pnpm dev:node:redis` and `pnpm dev:elixir:redis`.
+Shortcuts with the Redis queue: `pnpm dev:hermes:redis` and `pnpm dev:iris:redis`.
 
-See [apps/worker-ex](apps/worker-ex/README.md) for what the Elixir worker is for.
+See [apps/iris](apps/iris/README.md) for why there are two.
 
 With Postman, import [herald.postman_collection.json](docs/herald.postman_collection.json) and send
 the requests in order. With curl, create a tenant first. The API key is shown only once:
@@ -72,7 +73,7 @@ curl -s localhost:3000/tenants/<tenantId>/users -H 'X-Admin-Key: local-admin-key
 ```
 
 `simulate` can be `transient`, `permanent`, `lost_reply` or `hang`. `times` limits it to the first
-N attempts. See [fake-channel.ts](apps/backend/src/channels/fake-channel.ts).
+N attempts. See [fake-channel.ts](apps/hermes/src/channels/fake-channel.ts).
 
 To send an email, use the `email` channel, then read it at http://localhost:8026. The payload takes
 `subject` and `text`, `html` or both:
@@ -108,18 +109,21 @@ sends a batch of them and prints the progress every second:
 
 ```sh
 HERALD_API_KEY=herald_... pnpm slow-batch --count 500 --delay 1000   # waiting: processing caps at the tenant's maxProcessing, or WORKER_CONCURRENCY if lower
-HERALD_API_KEY=herald_... pnpm slow-batch --count 300 --delay 0 --cpu 50   # CPU: Node uses one core, Elixir all of them
+HERALD_API_KEY=herald_... pnpm slow-batch --count 300 --delay 0 --cpu 50   # CPU: Hermes uses one core, Iris all of them
 ```
 
-`pnpm test` needs `pnpm db:up`. It uses its own `herald_test` database.
+`pnpm test` needs `pnpm db:up`. It uses its own databases, `herald_test` and `herald_test_hermes`.
 
 ## Layout
 
 ```
-apps/backend   the API and the worker (NestJS)
-apps/web       the web app tenants sign in to (Vite, React, Tailwind)
-apps/worker-ex the same worker in Elixir, to compare behaviour (optional)
-docs/          requirements and design notes
+apps/backend     the API (NestJS)
+apps/hermes      the delivery worker (NestJS)
+apps/iris        the same worker in Elixir, to compare behaviour (optional)
+apps/web         the web app tenants sign in to (Vite, React, Tailwind)
+packages/shared  what the API and Hermes share: the database schema and migrations, the settings
+                 and the channel names
+docs/            requirements and design notes
 ```
 
 There are two ways to authenticate, and neither works in place of the other:
@@ -152,7 +156,7 @@ stream `herald:jobs`: `docker compose exec redis redis-cli XRANGE herald:jobs - 
 
 To add another (SQS, RabbitMQ...):
 
-1. Implement [`JobQueue`](apps/backend/src/queue/job-queue.ts): `publish`, `receive`, `ack`, `close`.
-2. Add it to `apps/backend/src/queue/queue.module.ts` and to `QUEUE` in `apps/backend/src/config.ts`.
-3. Add it to `adapters` in `apps/backend/test/job-queue.test.ts`, which checks what every queue must do.
-4. To use it from the Elixir worker too, implement `HeraldWorker.Queue` in `apps/worker-ex`.
+1. Implement [`JobQueue`](apps/hermes/src/queue/job-queue.ts): `publish`, `receive`, `ack`, `close`.
+2. Add it to `apps/hermes/src/queue/queue.module.ts` and to `QUEUE` in `packages/shared/src/config.ts`.
+3. Add it to `adapters` in `apps/hermes/test/job-queue.test.ts`, which checks what every queue must do.
+4. To use it from Iris too, implement `Iris.Queue` in `apps/iris`.

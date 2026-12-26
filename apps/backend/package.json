@@ -3,23 +3,26 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "exports": {
+    "./create-api": {
+      "@herald/source": "./src/create-api.ts",
+      "types": "./dist/create-api.d.ts",
+      "default": "./dist/create-api.js"
+    }
+  },
   "scripts": {
-    "db:generate": "drizzle-kit generate",
-    "db:migrate": "node --env-file=.env node_modules/drizzle-kit/bin.cjs migrate",
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
-    "api": "node --env-file=.env dist/main.js",
-    "worker": "node --env-file=.env dist/worker.js",
+    "start": "node --env-file=.env dist/main.js",
     "test": "vitest run"
   },
   "dependencies": {
+    "@herald/shared": "workspace:*",
     "@nestjs/common": "^12.7.3",
     "@nestjs/core": "^12.7.3",
     "@nestjs/platform-express": "^12.7.3",
     "drizzle-orm": "^0.45.4",
-    "nodemailer": "^10.6.5",
     "pg": "^8.23.1",
-    "redis": "^6.4.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
     "zod": "^4.6.7"
@@ -28,7 +31,6 @@
     "@types/express": "^5.0.6",
     "@types/node": "^24.19.5",
     "@types/pg": "^8.23.1",
-    "drizzle-kit": "^0.31.11",
     "typescript": "~5.9.3",
     "vitest": "^5.1.2"
   }

@@ -145,9 +145,12 @@ Each task here adds a capability, includes a test or experiment that proves it, 
 
 ```
 apps/
-  backend/        the API and the worker (NestJS)
+  backend/        the API (NestJS)
+  hermes/         the delivery worker (NestJS)
   web/            the web app (Vite, React)
-  worker-ex/      the worker again, in Elixir, to compare
+  iris/           the worker again, in Elixir, to compare
+packages/
+  shared/         the database schema, settings and channel names
 docs/
   user-journey.md
   requirements.md

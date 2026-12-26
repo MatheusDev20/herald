@@ -10,7 +10,7 @@ Tangential ideas, parked so they don't derail the current task (see the working 
 - **Clean up old data**: delivered and failed messages, attempts and expired sessions. Nothing is
   ever deleted. Waits for a retention requirement.
 - **Record which worker made each attempt** (e.g. a `worker` column on `delivery_attempts`), to
-  compare the Node and Elixir workers from the database instead of the logs.
+  compare Hermes and Iris from the database instead of the logs.
 - **Postgres row-level security** as a second line of tenant isolation
   ([Q4](docs/characteristics.md#q4-what-does-tenant-isolation-mean-separate-dbs-separate-schemas-or-a-tenant_id-column)).
 - **`LISTEN/NOTIFY` instead of polling** in the relay, if delivery latency ever needs to be well
