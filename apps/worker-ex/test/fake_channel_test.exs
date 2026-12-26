@@ -43,6 +43,7 @@ defmodule HeraldWorker.FakeChannelTest do
       :timer.tc(fn -> FakeChannel.send_message(message(%{"delayMs" => 100, "cpuMs" => 50})) end)
 
     assert result == :delivered
-    assert elapsed_us >= 150_000
+    # 150 ms, less some slack: the calibration is never exact.
+    assert elapsed_us >= 145_000
   end
 end

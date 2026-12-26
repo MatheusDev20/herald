@@ -1,0 +1,63 @@
+name: Tests
+
+on:
+  push:
+    branches: [dev, master]
+
+permissions:
+  contents: read
+
+# A newer push to the same branch replaces the run in progress.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  node:
+    name: API, Node worker and web app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: docker compose up -d --wait db redis mailpit
+      - run: pnpm typecheck
+      - run: pnpm build
+      - run: pnpm test
+
+  elixir:
+    name: Elixir worker
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      MIX_ENV: test
+    defaults:
+      run:
+        working-directory: apps/worker-ex
+    steps:
+      - uses: actions/checkout@v7
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: '29'
+          elixir-version: '1.20'
+      - uses: actions/cache@v6
+        with:
+          path: |
+            apps/worker-ex/deps
+            apps/worker-ex/_build
+          key: mix-${{ runner.os }}-otp29-elixir1.20-${{ hashFiles('apps/worker-ex/mix.lock') }}
+      - run: docker compose up -d --wait db redis mailpit
+      # Locally the backend's tests create this database. Here they run in the other job.
+      - name: Create the test database
+        run: |
+          docker compose exec -T db createdb -U herald herald_test
+          cat ../backend/drizzle/*.sql | docker compose exec -T db psql -U herald -d herald_test -v ON_ERROR_STOP=1 -q
+      - run: mix deps.get --check-locked
+      - run: mix format --check-formatted
+      - run: mix compile --warnings-as-errors
+      - run: mix test
