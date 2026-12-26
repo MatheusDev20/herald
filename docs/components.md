@@ -27,7 +27,7 @@ and what it may depend on. The dependency rules are enforced by
 | `api-keys` | Listing a tenant's API keys in the web app | (reads `api_keys`) | `tenants`, `users` |
 | `limits` | Showing a tenant its limits in the web app | (reads `tenants`) | `batches`, `tenants`, `users` |
 | `batches` | Accepting batches (idempotency, all or nothing, `max_unfinished`, `max_weekly`) and reporting a batch to the API | `batches`, and inserts `messages` | `db`, `tenants`, `channels` |
-| `messages` | Listing, filtering and counting messages for the web app | (reads `messages`, `delivery_attempts`) | `db`, `tenants`, `users` |
+| `messages` | Listing, filtering and counting messages for the web app | (reads `messages`, `delivery_attempts`) | `db`, `tenants`, `users`, `channels` |
 | `channels` | The port to providers, and its adapters (`fake`, `email`) | nothing | nothing |
 | `queue` | The port to a job queue, and its adapters (Postgres, Redis) | `queue_jobs` | `db` |
 | `delivery` | The worker: relay, claim (within `max_processing`), send, record, retry, recover | Status of `messages`, `delivery_attempts` | `db`, `channels`, `queue` |
@@ -70,6 +70,7 @@ flowchart LR
   messages --> tenants
   batches --> tenants
   batches --> channels
+  messages --> channels
   delivery --> channels
   delivery --> queue
 

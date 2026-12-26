@@ -6,8 +6,8 @@ const REFRESH_MS = 3_000;
 
 export function Limits() {
   const limits = useQuery({ queryKey: ['limits'], queryFn: api.limits, refetchInterval: REFRESH_MS });
-  // Shared with the Messages page.
-  const counts = useQuery({ queryKey: ['counts'], queryFn: api.counts, refetchInterval: REFRESH_MS });
+  // All channels. Shared with the Messages page when it has no channel filter.
+  const counts = useQuery({ queryKey: ['counts', undefined], queryFn: () => api.counts(), refetchInterval: REFRESH_MS });
   const error = limits.error ?? counts.error;
 
   return (

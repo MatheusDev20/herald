@@ -1,5 +1,6 @@
 import { Controller, Get, Inject, Module, Param, ParseUUIDPipe, Query, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
+import { CHANNELS } from '../channels/channel.js';
 import { messageStatus } from '../db/schema.js';
 import { parseBody } from '../parse-body.js';
 import { TenantId } from '../tenants/auth.js';
@@ -7,7 +8,9 @@ import { SessionGuard } from '../users/session.guard.js';
 import { UsersModule } from '../users/users.module.js';
 import { MessagesService } from './messages.service.js';
 
-const listSchema = z.object({
+const countsSchema = z.object({ channel: z.enum(CHANNELS).optional() });
+
+const listSchema = countsSchema.extend({
   status: z.enum(messageStatus.enumValues).optional(),
   after: z.uuid().optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
@@ -24,8 +27,8 @@ export class MessagesController {
   }
 
   @Get('counts')
-  counts(@TenantId() tenantId: string) {
-    return this.messages.countByStatus(tenantId);
+  counts(@TenantId() tenantId: string, @Query() query: unknown) {
+    return this.messages.countByStatus(tenantId, parseBody(countsSchema, query).channel);
   }
 
   @Get(':id')

@@ -1,6 +1,6 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Fragment, useState } from 'react';
-import { api, STATUSES, type Status } from './api';
+import { api, CHANNELS, type Channel, STATUSES, type Status } from './api';
 import { Details } from './Details';
 import { formatTime, label } from './format';
 
@@ -15,12 +15,18 @@ const dot: Record<Status, string> = {
 
 export function Messages() {
   const [status, setStatus] = useState<Status>();
+  const [channel, setChannel] = useState<Channel>();
   const [openId, setOpenId] = useState<string>();
 
-  const counts = useQuery({ queryKey: ['counts'], queryFn: api.counts, refetchInterval: REFRESH_MS });
+  const counts = useQuery({
+    queryKey: ['counts', channel],
+    queryFn: () => api.counts(channel),
+    refetchInterval: REFRESH_MS,
+    placeholderData: keepPreviousData,
+  });
   const list = useInfiniteQuery({
-    queryKey: ['messages', status],
-    queryFn: ({ pageParam }) => api.messages(status, pageParam),
+    queryKey: ['messages', status, channel],
+    queryFn: ({ pageParam }) => api.messages(status, channel, pageParam),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page) => page.next ?? undefined,
     refetchInterval: REFRESH_MS,
@@ -55,6 +61,25 @@ export function Messages() {
         ))}
       </div>
 
+      <label className="mt-3 flex items-center gap-2 text-sm text-muted">
+        Channel
+        <select
+          value={channel ?? ''}
+          onChange={(event) => {
+            setChannel(CHANNELS.find((key) => key === event.target.value));
+            setOpenId(undefined);
+          }}
+          className="rounded border border-line bg-panel px-3 py-1.5 text-ink hover:border-accent"
+        >
+          <option value="">All</option>
+          {CHANNELS.map((key) => (
+            <option key={key} value={key}>
+              {label(key)}
+            </option>
+          ))}
+        </select>
+      </label>
+
       {error && (
         <p role="alert" className="mt-4 text-sm text-failed">
           Could not refresh: {error.message}
@@ -63,8 +88,8 @@ export function Messages() {
 
       {list.isSuccess && messages.length === 0 && (
         <p className="mt-6 rounded-lg border border-line bg-panel p-8 text-center text-muted">
-          {status
-            ? `No ${status} messages.`
+          {status || channel
+            ? `No ${[status, channel].filter(Boolean).join(' ')} messages.`
             : 'No messages yet. They appear here once your system submits a batch.'}
         </p>
       )}

@@ -1,6 +1,10 @@
 export const STATUSES = ['pending', 'processing', 'delivered', 'failed'] as const;
 export type Status = (typeof STATUSES)[number];
 
+/** Same list as the backend's `channels/channel.ts`. */
+export const CHANNELS = ['fake', 'email'] as const;
+export type Channel = (typeof CHANNELS)[number];
+
 export interface User {
   email: string;
   tenantName: string;
@@ -82,10 +86,16 @@ export const api = {
       if (error instanceof ApiError && error.status === 401) return null;
       throw error;
     }),
-  counts: () => request<Record<Status, number>>('GET', '/messages/counts'),
-  messages: (status: Status | undefined, after: string | undefined) => {
+  counts: (channel?: Channel) =>
+    request<Record<Status, number>>('GET', `/messages/counts${channel ? `?channel=${channel}` : ''}`),
+  messages: (
+    status: Status | undefined,
+    channel: Channel | undefined,
+    after: string | undefined,
+  ) => {
     const query = new URLSearchParams();
     if (status) query.set('status', status);
+    if (channel) query.set('channel', channel);
     if (after) query.set('after', after);
     return request<{ messages: Message[]; next: string | null }>('GET', `/messages?${query}`);
   },

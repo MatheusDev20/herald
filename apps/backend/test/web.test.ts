@@ -120,6 +120,24 @@ it('filters and counts by status, and shows the history of a message', async () 
   expect((await get('/messages?status=nope')).status).toBe(400);
 });
 
+it('filters and counts by channel', async () => {
+  const { tenant, get } = await signedInTenant('acme', [2]);
+  const messages = [{ recipient: 'ada@example.com', payload: { subject: 'Hi', text: 'Hello' } }];
+  const batch = { idempotencyKey: 'email', channel: 'email', messages };
+  const apiKey = { authorization: `Bearer ${tenant.apiKey}` };
+  expect((await request('POST', '/batches', apiKey, batch)).status).toBeLessThan(300);
+
+  const recipients = async (query: string) =>
+    (await get(`/messages?${query}`)).body.messages.map((message: any) => message.recipient);
+  expect(await recipients('channel=email')).toEqual(['ada@example.com']);
+  expect(await recipients('channel=fake&status=pending')).toEqual(['0-0', '0-1']);
+  expect(await recipients('channel=email&status=failed')).toEqual([]);
+  expect((await get('/messages/counts?channel=email')).body.pending).toBe(1);
+  expect((await get('/messages/counts')).body.pending).toBe(3);
+  expect((await get('/messages?channel=nope')).status).toBe(400);
+  expect((await get('/messages/counts?channel=nope')).status).toBe(400);
+});
+
 it("never shows another tenant's messages", async () => {
   const acme = await signedInTenant('acme', [1]);
   const other = await signedInTenant('other');

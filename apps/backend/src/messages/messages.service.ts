@@ -1,5 +1,6 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, count, desc, eq, sql } from 'drizzle-orm';
+import type { Channel } from '../channels/channel.js';
 import { DB, type Db } from '../db/db.module.js';
 import { batches, deliveryAttempts, messages, messageStatus } from '../db/schema.js';
 
@@ -22,8 +23,11 @@ export class MessagesService {
   constructor(@Inject(DB) private readonly db: Db) {}
 
   /** Newest batch first, in submitted order within a batch. `after` is the last message ID seen. */
-  async list(tenantId: string, options: { status?: MessageStatus; after?: string; limit: number }) {
-    const { status, after, limit } = options;
+  async list(
+    tenantId: string,
+    options: { status?: MessageStatus; channel?: Channel; after?: string; limit: number },
+  ) {
+    const { status, channel, after, limit } = options;
     // Comparing with the row itself, because a JS date would drop its microseconds.
     const afterCursor =
       after &&
@@ -41,6 +45,7 @@ export class MessagesService {
         and(
           eq(batches.tenantId, tenantId),
           status && eq(messages.status, status),
+          channel && eq(batches.channel, channel),
           afterCursor || undefined,
         ),
       )
@@ -51,12 +56,12 @@ export class MessagesService {
     return { messages: page, next: rows.length > limit ? page.at(-1)!.id : null };
   }
 
-  async countByStatus(tenantId: string): Promise<Record<MessageStatus, number>> {
+  async countByStatus(tenantId: string, channel?: Channel): Promise<Record<MessageStatus, number>> {
     const rows = await this.db
       .select({ status: messages.status, count: count() })
       .from(messages)
       .innerJoin(batches, eq(batches.id, messages.batchId))
-      .where(eq(batches.tenantId, tenantId))
+      .where(and(eq(batches.tenantId, tenantId), channel && eq(batches.channel, channel)))
       .groupBy(messages.status);
     const counts = { pending: 0, processing: 0, delivered: 0, failed: 0 };
     for (const row of rows) counts[row.status] = row.count;
