@@ -63,5 +63,6 @@ export class BatchesController {
   imports: [TenantsModule],
   controllers: [BatchesController],
   providers: [BatchesService],
+  exports: [BatchesService],
 })
 export class BatchesModule {}

@@ -57,7 +57,9 @@ export class DeliveryWorker implements OnApplicationBootstrap, OnModuleDestroy {
           if (recovered > 0) this.logger.warn(`Recovered ${recovered} stuck messages`);
         }
 
-        const published = await this.store.publishDue(RELAY_LIMIT, (ids) => this.queue.publish(ids));
+        const published = await this.store.publishDue(RELAY_LIMIT, this.channels, (ids) =>
+          this.queue.publish(ids),
+        );
 
         const free = this.config.WORKER_CONCURRENCY - this.inFlight.size;
         const jobs = await this.queue.receive(free);
@@ -75,13 +77,24 @@ export class DeliveryWorker implements OnApplicationBootstrap, OnModuleDestroy {
         if (this.inFlight.size >= this.config.WORKER_CONCURRENCY) {
           await Promise.race(this.inFlight);
         } else if (published === 0 && jobs.length < free) {
-          await sleep(this.config.POLL_INTERVAL_MS);
+          await this.waitForWork();
         }
       } catch (error) {
         this.logger.error('Worker loop failed, trying again', error);
         await sleep(this.config.POLL_INTERVAL_MS);
       }
     }
+  }
+
+  /**
+   * Until the next poll, or until a send finishes: that may free a slot for a tenant that was at
+   * its limit, and waiting for the poll would cap it at `maxProcessing` messages per interval.
+   */
+  private async waitForWork() {
+    const timer = new AbortController();
+    const poll = sleep(this.config.POLL_INTERVAL_MS, undefined, { signal: timer.signal });
+    await Promise.race([poll.catch(() => {}), ...this.inFlight]);
+    timer.abort();
   }
 
   private start(message: ClaimedMessage) {

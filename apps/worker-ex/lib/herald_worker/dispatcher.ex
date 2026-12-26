@@ -40,7 +40,12 @@ defmodule HeraldWorker.Dispatcher do
       queue = state.queue
 
       published =
-        Store.publish_due(@relay_limit, state.config.requeue_after_ms, &queue.publish/1)
+        Store.publish_due(
+          @relay_limit,
+          channels(),
+          state.config.requeue_after_ms,
+          &queue.publish/1
+        )
 
       free = state.config.worker_concurrency - map_size(state.in_flight)
       jobs = queue.receive_jobs(free)
@@ -99,8 +104,11 @@ defmodule HeraldWorker.Dispatcher do
 
   defp send_finished(state, ref) do
     state = %{state | in_flight: Map.delete(state.in_flight, ref)}
-    # A slot is free: look for work now rather than at the next poll.
-    {:noreply, if(state.timer, do: state, else: schedule(state, 0))}
+    # A slot is free, for this worker and for the message's tenant: look for work now rather than
+    # at the next poll. If the timer already fired, its :tick is in the mailbox, so don't add one.
+    if state.timer && Process.cancel_timer(state.timer) == false,
+      do: {:noreply, state},
+      else: {:noreply, schedule(state, 0)}
   end
 
   defp maybe_recover(state) do

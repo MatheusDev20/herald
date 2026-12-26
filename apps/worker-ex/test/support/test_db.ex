@@ -3,8 +3,12 @@ defmodule HeraldWorker.TestDB do
 
   import ExUnit.Assertions, only: [flunk: 1]
 
-  def submit(payloads) do
-    [[tenant]] = query!("INSERT INTO tenants (name) VALUES ('ex-test') RETURNING id::text", [])
+  def submit(payloads, max_processing \\ 25) do
+    [[tenant]] =
+      query!(
+        "INSERT INTO tenants (name, max_processing) VALUES ('ex-test', $1) RETURNING id::text",
+        [max_processing]
+      )
 
     [[batch]] =
       query!(
@@ -18,10 +22,10 @@ defmodule HeraldWorker.TestDB do
     for {payload, position} <- Enum.with_index(payloads) do
       query!(
         """
-        INSERT INTO messages (batch_id, position, recipient, payload)
-        VALUES ($1::text::uuid, $2, $3, $4)
+        INSERT INTO messages (batch_id, tenant_id, position, recipient, payload)
+        VALUES ($1::text::uuid, $2::text::uuid, $3, $4, $5)
         """,
-        [batch, position, "r#{position}", payload]
+        [batch, tenant, position, "r#{position}", payload]
       )
     end
 

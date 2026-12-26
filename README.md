@@ -73,12 +73,25 @@ curl -s localhost:3000/tenants/<tenantId>/users -H 'X-Admin-Key: local-admin-key
 `simulate` can be `transient`, `permanent`, `lost_reply` or `hang`. `times` limits it to the first
 N attempts. See [fake-channel.ts](apps/backend/src/channels/fake-channel.ts).
 
+Each tenant has three limits, shown on the web app's Limits page:
+
+- `maxProcessing`: messages being sent at once, 25 by default. The rest wait.
+- `maxUnfinished`: messages accepted but not delivered or failed, 50,000 by default.
+- `maxWeekly`: messages accepted per week, 10,000 by default. Weeks start on Monday 00:00 UTC.
+
+A batch that would go over one of the last two gets `429`. To change any of them for a tenant:
+
+```sh
+curl -s -X PATCH localhost:3000/tenants/<tenantId>/limits -H 'X-Admin-Key: local-admin-key' \
+  --json '{"maxProcessing": 100, "maxWeekly": 50000}'
+```
+
 To watch concurrency, two more payload fields slow every attempt down: `delayMs` (the provider
 takes that long to answer, default 50) and `cpuMs` (that much CPU work before sending). This
 sends a batch of them and prints the progress every second:
 
 ```sh
-HERALD_API_KEY=herald_... pnpm slow-batch --count 500 --delay 1000   # waiting: processing caps at WORKER_CONCURRENCY
+HERALD_API_KEY=herald_... pnpm slow-batch --count 500 --delay 1000   # waiting: processing caps at the tenant's maxProcessing, or WORKER_CONCURRENCY if lower
 HERALD_API_KEY=herald_... pnpm slow-batch --count 300 --delay 0 --cpu 50   # CPU: Node uses one core, Elixir all of them
 ```
 

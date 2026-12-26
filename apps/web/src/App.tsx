@@ -2,12 +2,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Navigate, NavLink, Route, Routes } from 'react-router';
 import { api, type User } from './api';
 import { ApiKeys } from './ApiKeys';
+import { Limits } from './Limits';
 import { Messages } from './Messages';
 import { SignIn } from './SignIn';
 
 const pages = [
   { path: '/', name: 'Messages' },
   { path: '/api-keys', name: 'API keys' },
+  { path: '/limits', name: 'Limits' },
 ];
 
 export function App() {
@@ -71,6 +73,7 @@ function Dashboard({ user }: { user: User }) {
         <Routes>
           <Route path="/" element={<Messages />} />
           <Route path="/api-keys" element={<ApiKeys />} />
+          <Route path="/limits" element={<Limits />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>

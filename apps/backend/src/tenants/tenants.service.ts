@@ -1,11 +1,18 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { desc, eq } from 'drizzle-orm';
 import { DB, type Db } from '../db/db.module.js';
 import { apiKeys, tenants } from '../db/schema.js';
 
 // A plain hash is enough here: the key is 256 random bits, not a guessable password.
 const hashKey = (key: string) => createHash('sha256').update(key).digest('hex');
+
+const limitColumns = {
+  maxProcessing: tenants.maxProcessing,
+  maxUnfinished: tenants.maxUnfinished,
+  maxWeekly: tenants.maxWeekly,
+};
+export type Limits = { [K in keyof typeof limitColumns]: number };
 
 @Injectable()
 export class TenantsService {
@@ -34,6 +41,23 @@ export class TenantsService {
       .from(apiKeys)
       .where(eq(apiKeys.keyHash, hashKey(apiKey)));
     return key?.tenantId;
+  }
+
+  async getLimits(tenantId: string): Promise<Limits> {
+    const [limits] = await this.db.select(limitColumns).from(tenants).where(eq(tenants.id, tenantId));
+    if (!limits) throw new NotFoundException('Tenant not found');
+    return limits;
+  }
+
+  /** Applies to the next claim and the next batch. Nothing already accepted is dropped. */
+  async updateLimits(tenantId: string, changes: Partial<Limits>): Promise<Limits> {
+    const [limits] = await this.db
+      .update(tenants)
+      .set(changes)
+      .where(eq(tenants.id, tenantId))
+      .returning(limitColumns);
+    if (!limits) throw new NotFoundException('Tenant not found');
+    return limits;
   }
 
   async listApiKeys(tenantId: string) {

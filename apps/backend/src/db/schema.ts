@@ -39,6 +39,12 @@ export const attemptOutcome = pgEnum('attempt_outcome', [
 export const tenants = pgTable('tenants', {
   id: uuid().primaryKey().defaultRandom(),
   name: text().notNull(),
+  /** Most messages being sent at once, across all workers. Enforced when a worker claims. */
+  maxProcessing: integer('max_processing').notNull().default(25),
+  /** Most messages accepted but not yet delivered or failed. Enforced when a batch is submitted. */
+  maxUnfinished: integer('max_unfinished').notNull().default(50_000),
+  /** Most messages accepted per calendar week (Monday 00:00 UTC). Enforced when a batch is submitted. */
+  maxWeekly: integer('max_weekly').notNull().default(10_000),
   createdAt: time('created_at').notNull().defaultNow(),
 });
 
@@ -102,6 +108,10 @@ export const messages = pgTable(
     batchId: uuid('batch_id')
       .notNull()
       .references(() => batches.id),
+    /** Copied from the batch, so workers can find each tenant's due messages with an index. */
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
     /** Index in the submitted list, so tenants can match results to input. */
     position: integer().notNull(),
     recipient: text().notNull(),
@@ -117,7 +127,10 @@ export const messages = pgTable(
   },
   (t) => [
     unique('messages_batch_position').on(t.batchId, t.position),
-    index('messages_due').on(t.nextAttemptAt).where(sql`status = 'pending'`),
+    index('messages_due').on(t.tenantId, t.nextAttemptAt).where(sql`status = 'pending'`),
+    index('messages_queued')
+      .on(t.tenantId)
+      .where(sql`status = 'pending' and enqueued_at is not null`),
     index('messages_claimed').on(t.claimedAt).where(sql`status = 'processing'`),
   ],
 );

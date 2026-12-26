@@ -22,14 +22,15 @@ and what it may depend on. The dependency rules are enforced by
 | Component | Responsibility | Owns (tables) | May depend on |
 |-----------|----------------|---------------|---------------|
 | `db` | The connection pool and the schema | (all definitions) | nothing |
-| `tenants` | Creating tenants, API keys, authenticating systems and operators | `tenants`, `api_keys` | `db` |
+| `tenants` | Creating tenants, their limits, API keys, authenticating systems and operators | `tenants`, `api_keys` | `db` |
 | `users` | Tenant users, passwords and sessions | `users`, `sessions` | `db`, `tenants` |
 | `api-keys` | Listing a tenant's API keys in the web app | (reads `api_keys`) | `tenants`, `users` |
-| `batches` | Accepting batches (idempotency, all or nothing) and reporting a batch to the API | `batches`, and inserts `messages` | `db`, `tenants`, `channels` |
+| `limits` | Showing a tenant its limits in the web app | (reads `tenants`) | `batches`, `tenants`, `users` |
+| `batches` | Accepting batches (idempotency, all or nothing, `max_unfinished`, `max_weekly`) and reporting a batch to the API | `batches`, and inserts `messages` | `db`, `tenants`, `channels` |
 | `messages` | Listing, filtering and counting messages for the web app | (reads `messages`, `delivery_attempts`) | `db`, `tenants`, `users` |
 | `channels` | The port to providers, and its adapters (`fake`) | nothing | nothing |
 | `queue` | The port to a job queue, and its adapters (Postgres, Redis) | `queue_jobs` | `db` |
-| `delivery` | The worker: relay, claim, send, record, retry, recover | Status of `messages`, `delivery_attempts` | `db`, `channels`, `queue` |
+| `delivery` | The worker: relay, claim (within `max_processing`), send, record, retry, recover | Status of `messages`, `delivery_attempts` | `db`, `channels`, `queue` |
 
 Two rules on top of the table:
 
@@ -46,6 +47,7 @@ flowchart LR
     tenants
     users
     apikeys["api-keys"]
+    limits
     batches
     messages
   end
@@ -61,6 +63,9 @@ flowchart LR
   users --> tenants
   apikeys --> tenants
   apikeys --> users
+  limits --> tenants
+  limits --> users
+  limits --> batches
   messages --> users
   messages --> tenants
   batches --> tenants

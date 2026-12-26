@@ -101,7 +101,7 @@ What the design accepts today, and where it's handled:
 
 | Gap | Risk | Handled in |
 |-----|------|------------|
-| No per-tenant rate limits or fairness | One tenant's burst delays everyone (Q5) | Task 13 |
+| No per-tenant rate (per second), only a weekly quota and limits on work in progress | A tenant can spend its whole week at once, and many bursting at once still compete (Q5, [ADR 0004](adr/0004-per-tenant-limits.md)) | Task 13 |
 | No metrics or SLOs | Problems are only visible in logs | Task 14 |
 | No load test | The performance scenarios are unmeasured | Task 15 |
 | One database, no replicas or backups | Losing the disk loses accepted messages (Q1) | Task 16 |

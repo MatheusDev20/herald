@@ -26,24 +26,50 @@ defmodule HeraldWorker.Store do
   @doc """
   The outbox relay: hands due messages to the queue, then marks them as queued.
   If `publish` raises nothing is marked. If we crash in between they're published twice,
-  which `claim/1` tolerates.
+  which `claim/2` tolerates.
+
+  Each tenant gets only as many messages in the queue as it may process, so one tenant's burst
+  waits in Postgres, and not in the queue in front of everyone else. Two relays running at once can
+  publish more than that; `claim/2` is what enforces the limit.
   """
-  @spec publish_due(pos_integer(), non_neg_integer(), ([String.t()] -> :ok)) :: non_neg_integer()
-  def publish_due(limit, requeue_after_ms, publish) do
+  @spec publish_due(pos_integer(), [String.t()], non_neg_integer(), ([String.t()] -> :ok)) ::
+          non_neg_integer()
+  def publish_due(limit, channels, requeue_after_ms, publish) do
     transaction(fn conn ->
       %Postgrex.Result{rows: rows} =
         Postgrex.query!(
           conn,
           """
-          SELECT id::text FROM messages
-          WHERE status = 'pending'
-            AND next_attempt_at <= now()
-            AND (enqueued_at IS NULL OR enqueued_at < now() - $2::int * interval '1 ms')
-          ORDER BY next_attempt_at
+          SELECT due.id::text
+          FROM tenants t
+          LEFT JOIN (
+            SELECT tenant_id, count(*) AS count
+            FROM (
+              SELECT tenant_id FROM messages WHERE status = 'processing'
+              UNION ALL
+              SELECT tenant_id FROM messages
+              WHERE status = 'pending' AND enqueued_at IS NOT NULL
+                AND enqueued_at >= now() - $2::int * interval '1 ms'
+            ) taken
+            GROUP BY tenant_id
+          ) busy ON busy.tenant_id = t.id
+          CROSS JOIN LATERAL (
+            SELECT m.id, m.next_attempt_at
+            FROM messages m
+            JOIN batches b ON b.id = m.batch_id
+            WHERE m.tenant_id = t.id
+              AND b.channel = ANY($3::text[])
+              AND m.status = 'pending'
+              AND m.next_attempt_at <= now()
+              AND (m.enqueued_at IS NULL OR m.enqueued_at < now() - $2::int * interval '1 ms')
+            ORDER BY m.next_attempt_at
+            LIMIT greatest(t.max_processing - coalesce(busy.count, 0), 0)
+            FOR UPDATE OF m SKIP LOCKED
+          ) due
+          ORDER BY due.next_attempt_at
           LIMIT $1
-          FOR UPDATE SKIP LOCKED
           """,
-          [limit, requeue_after_ms]
+          [limit, requeue_after_ms, channels]
         )
 
       ids = List.flatten(rows)
@@ -66,27 +92,56 @@ defmodule HeraldWorker.Store do
   pending → processing. Returns only the messages this call moved, so when the queue delivers
   an ID twice, just one worker gets to send it.
 
-  Only messages for `channels` (the ones the calling worker can send) are claimed. The rest stay
-  pending for a worker that can, and are published again after REQUEUE_AFTER_MS.
+  It leaves two kinds of messages pending, and un-queues them so the relay publishes them again:
+
+    * over the tenant's `max_processing`: once the tenant has room
+    * for a channel not in `channels` (the ones the calling worker can send): for a worker that can
   """
   @spec claim([String.t()], [String.t()]) :: [claimed()]
   def claim([], _channels), do: []
 
   def claim(ids, channels) do
     transaction(fn conn ->
+      # Workers claiming for the same tenant take turns, or both could take its last free slot.
+      # The count below must be a separate statement, to see what the previous one committed.
+      Postgrex.query!(
+        conn,
+        """
+        SELECT id FROM tenants
+        WHERE id IN (SELECT tenant_id FROM messages WHERE id = ANY($1::text[]::uuid[]))
+        ORDER BY id
+        FOR NO KEY UPDATE
+        """,
+        [ids]
+      )
+
       %Postgrex.Result{rows: rows} =
         Postgrex.query!(
           conn,
           """
+          WITH candidates AS (
+            SELECT m.id, m.tenant_id, b.channel,
+              row_number() OVER (PARTITION BY m.tenant_id ORDER BY m.next_attempt_at, m.id) AS rank
+            FROM messages m
+            JOIN batches b ON b.id = m.batch_id
+            WHERE m.id = ANY($1::text[]::uuid[])
+              AND b.channel = ANY($2::text[])
+              AND m.status = 'pending'
+              AND m.next_attempt_at <= now()
+          ), busy AS (
+            SELECT tenant_id, count(*) AS count
+            FROM messages WHERE status = 'processing' GROUP BY tenant_id
+          )
           UPDATE messages m
           SET status = 'processing', attempts = m.attempts + 1, claimed_at = now()
-          FROM batches b
-          WHERE b.id = m.batch_id
-            AND m.id = ANY($1::text[]::uuid[])
-            AND b.channel = ANY($2::text[])
+          FROM candidates c
+          JOIN tenants t ON t.id = c.tenant_id
+          LEFT JOIN busy ON busy.tenant_id = c.tenant_id
+          WHERE m.id = c.id
+            AND c.rank <= t.max_processing - coalesce(busy.count, 0)
             AND m.status = 'pending'
             AND m.next_attempt_at <= now()
-          RETURNING m.id::text, m.recipient, m.payload, m.attempts, b.channel
+          RETURNING m.id::text, m.recipient, m.payload, m.attempts, c.channel
           """,
           [ids, channels]
         )
@@ -104,6 +159,17 @@ defmodule HeraldWorker.Store do
           SELECT unnest($1::text[])::uuid, unnest($2::int[])
           """,
           [Enum.map(claimed, & &1.id), Enum.map(claimed, & &1.attempt)]
+        )
+      end
+
+      if length(claimed) < length(ids) do
+        Postgrex.query!(
+          conn,
+          """
+          UPDATE messages SET enqueued_at = NULL
+          WHERE id = ANY($1::text[]::uuid[]) AND status = 'pending'
+          """,
+          [ids]
         )
       end
 

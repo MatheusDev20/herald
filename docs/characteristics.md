@@ -132,7 +132,7 @@ Any other transition is a bug.
 
 **Why:** a solo developer with a few dozen tenants can't afford per-tenant migrations, and V1 has no customer asking for physical separation.
 
-**Where `tenant_id` lives:** on `batches`, `api_keys` and `users`. Messages and attempts reach their tenant through their batch, so they don't repeat the column.
+**Where `tenant_id` lives:** on `batches`, `api_keys`, `users` and `messages`. Attempts reach their tenant through their message, so they don't repeat the column.
 
 **How it's enforced:**
 
@@ -144,14 +144,15 @@ Any other transition is a bug.
 
 ### Q5. Can one tenant's burst slow everyone else down?
 
-**Today: yes.** The relay publishes due messages oldest first, across all tenants. A tenant that submits 10k messages fills the queue, and a tenant that submits one message a second later waits behind all of them.
+**Not much.** Each tenant has three limits ([ADR 0004](adr/0004-per-tenant-limits.md)):
 
-- With the fake provider (50 ms per send, 50 sends at once per worker) one worker clears 10k messages in roughly 10 s, so the delay is short. With a real provider, slower and rate limited, it would be minutes.
-- Nothing limits how much a tenant can submit.
+- **Sending at once** (`max_processing`, 25 by default), across all workers. The rest of a burst waits in Postgres, not in the queue in front of other tenants.
+- **Unfinished messages** (`max_unfinished`, 50,000 by default). A batch that would exceed it gets `429`.
+- **Messages per week** (`max_weekly`, 10,000 by default). A batch that would exceed it gets `429`.
 
-**Decision:** accept it for now, and fix it in Task 13 (per-tenant rate limits). Fair scheduling between tenants (e.g. taking due messages round-robin by tenant) is the next step if rate limits aren't enough.
+**Measured locally (2026-12-26):** with a 50k backlog from one tenant (before the weekly limit existed), another tenant's single message had its first attempt within 30 ms (3 tries, one Node and one Elixir worker).
 
-**Cost:** until then, one tenant's burst sets everyone's delivery latency.
+**Cost:** a tenant alone on the system can't use every worker slot. And if many tenants burst together, their limits can add up to more than the workers' slots, so they still slow each other down. Taking turns by tenant is the next step.
 
 ### Q6. What is the expected throughput (average and peak)? Which latency matters: the API response or the delivery?
 
@@ -212,7 +213,7 @@ Pattern: **when** [situation], [what must happen], **measured by** [number]. Non
 | Tenant isolation | When a tenant asks for another tenant's data, by any route, Herald answers as if it didn't exist. Measured by: 0 leaks in tests covering every read route. | Q4 |
 | Performance (API) | When a tenant submits a 10k-message batch, the API replies within 2 s. Measured by: p99 under 2 s, with 5 batches submitted at once. | Q1, Q6 |
 | Performance (delivery) | When messages are accepted under the average load, delivery starts quickly. Measured by: 99% of messages have a first attempt within 5 s of being accepted. | Q6 |
-| Fairness | When one tenant submits a 10k burst, another tenant's single message isn't stuck behind it. Measured by: its first attempt within 5 s. **Not met today** (Q5). | Q5 |
+| Fairness | When one tenant submits a 10k burst, another tenant's single message isn't stuck behind it. Measured by: its first attempt within 5 s. | Q5 |
 | Simplicity | One developer can run the whole system locally with one command, and change a queue or channel by writing one adapter. | Constraint |
 
 ## 3. Top 3
@@ -229,7 +230,7 @@ Performance and fairness matter, but they can be improved later without redesign
 |----------------|--------|
 | High availability | One API, one worker and one database instance. A crash means downtime, but not data loss (durability covers that). Revisit before deploying (Task 16). |
 | Horizontal scalability | Workers can already run several at once, but nothing has been load tested. Wait for numbers (Task 15). |
-| Fairness between tenants | Accepted for now (Q5). Task 13 adds rate limits. |
+| Full fairness between tenants | Per-tenant limits cover one tenant's burst (Q5). Many bursting at once still compete. |
 | Delivery latency | Minutes are acceptable, and the provider dominates it. |
 | Batch progress speed | Progress is counted from up to 10k rows on each read (Q3). Fine until measured otherwise. |
 | Exactly-once delivery | Impossible without the provider's help. At-least-once is the decision (Q2). |

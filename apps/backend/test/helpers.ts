@@ -5,7 +5,7 @@ import pg from 'pg';
 import { loadConfig, type Config } from '../src/config.js';
 import { BatchesService } from '../src/batches/batches.service.js';
 import { MessageStore } from '../src/delivery/message-store.js';
-import { TenantsService } from '../src/tenants/tenants.service.js';
+import { TenantsService, type Limits } from '../src/tenants/tenants.service.js';
 
 export const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
 export const db = drizzle(pool);
@@ -20,19 +20,21 @@ export const newStore = (overrides: Partial<Config> = {}) =>
   new MessageStore(db, { ...loadConfig(), ...overrides });
 
 /** Saves a batch directly, without the HTTP layer. */
-export async function seedBatch(count: number, payload: unknown = {}) {
-  const tenant = await new TenantsService(db).create('Acme');
+export async function seedBatch(count: number, limits: Partial<Limits> = {}) {
+  const tenants = new TenantsService(db);
+  const tenant = await tenants.create('Acme');
+  await tenants.updateLimits(tenant.id, { maxProcessing: 1_000, ...limits });
   const batches = new BatchesService(db);
   const batchId = await batches.submit(tenant.id, {
     idempotencyKey: 'seed',
     channel: 'fake',
-    messages: Array.from({ length: count }, (_, i) => ({ recipient: `user-${i}`, payload })),
+    messages: Array.from({ length: count }, (_, i) => ({ recipient: `user-${i}`, payload: {} })),
   });
-  return { read: () => batches.get(tenant.id, batchId) };
+  return { tenantId: tenant.id, read: () => batches.get(tenant.id, batchId) };
 }
 
-export async function publishedIds(store: MessageStore) {
+export async function publishedIds(store: MessageStore, channels = ['fake']) {
   const ids: string[] = [];
-  await store.publishDue(10_000, async (due) => void ids.push(...due));
+  await store.publishDue(10_000, channels, async (due) => void ids.push(...due));
   return ids;
 }

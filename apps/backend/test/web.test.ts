@@ -138,3 +138,24 @@ it("lists only the tenant's own API keys, and never the full key", async () => {
   expect(body).toEqual([{ id: expect.any(String), hint, createdAt: expect.any(String) }]);
   expect((await request('GET', '/api-keys')).status).toBe(401);
 });
+
+it("shows the tenant's own limits", async () => {
+  const { tenant, get } = await signedInTenant('acme', [2, 1]);
+  const other = await signedInTenant('other');
+  await request('PATCH', `/tenants/${tenant.id}/limits`, admin, { maxProcessing: 7 });
+  const { body } = await get('/limits');
+  expect(body).toEqual({
+    maxProcessing: 7,
+    maxUnfinished: 50_000,
+    maxWeekly: 10_000,
+    acceptedThisWeek: 3,
+    weekEndsAt: expect.any(String),
+  });
+  const resets = new Date(body.weekEndsAt);
+  expect([resets.getUTCDay(), resets.getUTCHours(), resets.getUTCMinutes()]).toEqual([1, 0, 0]);
+  expect(resets.getTime() - Date.now()).toBeGreaterThan(0);
+  expect(resets.getTime() - Date.now()).toBeLessThanOrEqual(7 * 86_400_000);
+  expect((await other.get('/limits')).body.acceptedThisWeek).toBe(0);
+  expect((await other.get('/limits')).body.maxProcessing).toBe(25);
+  expect((await request('GET', '/limits')).status).toBe(401);
+});

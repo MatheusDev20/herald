@@ -8,6 +8,7 @@ const allowed: Record<string, string[]> = {
   tenants: ['db'],
   users: ['db', 'tenants'],
   'api-keys': ['tenants', 'users'],
+  limits: ['batches', 'tenants', 'users'],
   messages: ['db', 'tenants', 'users'],
   batches: ['db', 'tenants', 'channels'],
   channels: [],

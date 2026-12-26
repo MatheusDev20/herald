@@ -36,6 +36,14 @@ export interface ApiKey {
   createdAt: string;
 }
 
+export interface Limits {
+  maxProcessing: number;
+  maxUnfinished: number;
+  maxWeekly: number;
+  acceptedThisWeek: number;
+  weekEndsAt: string;
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -82,5 +90,6 @@ export const api = {
     return request<{ messages: Message[]; next: string | null }>('GET', `/messages?${query}`);
   },
   apiKeys: () => request<ApiKey[]>('GET', '/api-keys'),
+  limits: () => request<Limits>('GET', '/limits'),
   message: (id: string) => request<MessageDetails>('GET', `/messages/${id}`),
 };

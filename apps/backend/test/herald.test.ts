@@ -34,6 +34,7 @@ async function newTenant() {
   const { body } = await request('POST', '/tenants', { 'x-admin-key': 'test-admin-key' }, { name: 'Acme' });
   const auth = { authorization: `Bearer ${body.apiKey}` };
   return {
+    id: body.id as string,
     submit: (batch: unknown) => request('POST', '/batches', auth, batch),
     get: (id: string) => request('GET', `/batches/${id}`, auth),
   };
@@ -44,6 +45,9 @@ const batchOf = (...payloads: unknown[]) => ({
   channel: 'fake',
   messages: payloads.map((payload, i) => ({ recipient: `user-${i}`, payload })),
 });
+
+const setLimits = (id: string, limits: unknown, key = 'test-admin-key') =>
+  request('PATCH', `/tenants/${id}/limits`, { 'x-admin-key': key }, limits);
 
 const countBatches = async () =>
   Number((await db.execute(sql`select count(*) from batches`)).rows[0]!.count);
@@ -106,6 +110,107 @@ describe('API', () => {
     const fromB = await b.submit(batchOf({}));
     expect(fromA.body.batchId).not.toBe(fromB.body.batchId);
     expect((await b.get(fromA.body.batchId)).status).toBe(404);
+  });
+});
+
+describe('unfinished messages limit', () => {
+  it('rejects a batch over the limit, saves nothing, and accepts it once there is room', async () => {
+    const [tenant, other] = [await newTenant(), await newTenant()];
+    await setLimits(tenant.id, { maxUnfinished: 3 });
+    const first = batchOf({}, {});
+    const second = { ...batchOf({}, {}), idempotencyKey: 'key-2' };
+    const accepted = await tenant.submit(first);
+    expect(accepted.status).toBe(202);
+
+    const rejected = await tenant.submit(second);
+    expect(rejected.status).toBe(429);
+    expect(rejected.body.message).toContain('limit of 3');
+    expect(await countBatches()).toBe(1);
+    // Resending an accepted batch adds nothing, and other tenants have their own limit.
+    expect((await tenant.submit(first)).body.batchId).toBe(accepted.body.batchId);
+    expect((await other.submit(second)).status).toBe(202);
+
+    await db.execute(sql`update messages set status = 'delivered' where tenant_id = ${tenant.id}`);
+    expect((await tenant.submit(second)).status).toBe(202);
+  });
+
+  it('answers 422 for a batch that could never fit', async () => {
+    const tenant = await newTenant();
+    await setLimits(tenant.id, { maxUnfinished: 1 });
+    expect((await tenant.submit(batchOf({}, {}))).status).toBe(422);
+  });
+
+  it('holds when batches arrive at the same time', async () => {
+    const tenant = await newTenant();
+    await setLimits(tenant.id, { maxUnfinished: 5 });
+    const replies = await Promise.all(
+      Array.from({ length: 8 }, (_, i) =>
+        tenant.submit({ ...batchOf({}, {}), idempotencyKey: `key-${i}` }),
+      ),
+    );
+    expect(replies.filter((reply) => reply.status === 202)).toHaveLength(2);
+    expect(replies.filter((reply) => reply.status === 429)).toHaveLength(6);
+  });
+});
+
+describe('weekly limit', () => {
+  const batch = (key: string, size: number) => ({
+    ...batchOf(...Array(size).fill({})),
+    idempotencyKey: key,
+  });
+
+  it('counts every message accepted this week, and starts again next week', async () => {
+    const [tenant, other] = [await newTenant(), await newTenant()];
+    await setLimits(tenant.id, { maxWeekly: 3 });
+    const first = await tenant.submit(batch('a', 2));
+    // Delivered messages still count.
+    await db.execute(sql`update messages set status = 'delivered'`);
+
+    const rejected = await tenant.submit(batch('b', 2));
+    expect(rejected.status).toBe(429);
+    expect(rejected.body.message).toContain('limit of 3 messages per week');
+    expect(await countBatches()).toBe(1);
+    expect((await tenant.submit(batch('a', 2))).body.batchId).toBe(first.body.batchId);
+    expect((await other.submit(batch('b', 2))).status).toBe(202);
+    expect((await tenant.submit(batch('c', 1))).status).toBe(202); // exactly at the limit
+
+    // One second before this week started.
+    await db.execute(sql`
+      update batches set created_at =
+        date_trunc('week', now() at time zone 'UTC') at time zone 'UTC' - interval '1 second'`);
+    expect((await tenant.submit(batch('b', 2))).status).toBe(202);
+  });
+
+  it('can be raised for one tenant', async () => {
+    const tenant = await newTenant();
+    await setLimits(tenant.id, { maxWeekly: 1 });
+    expect((await tenant.submit(batch('a', 2))).status).toBe(422);
+    await setLimits(tenant.id, { maxWeekly: 2 });
+    expect((await tenant.submit(batch('a', 2))).status).toBe(202);
+  });
+
+  it('holds when batches arrive at the same time', async () => {
+    const tenant = await newTenant();
+    await setLimits(tenant.id, { maxWeekly: 5 });
+    const replies = await Promise.all(
+      Array.from({ length: 8 }, (_, i) => tenant.submit(batch(`key-${i}`, 2))),
+    );
+    expect(replies.filter((reply) => reply.status === 202)).toHaveLength(2);
+    expect(replies.filter((reply) => reply.status === 429)).toHaveLength(6);
+  });
+});
+
+it('lets only the operator change limits, and only to valid ones', async () => {
+  const { id } = await newTenant();
+  expect((await setLimits(id, { maxProcessing: 5 }, 'nope')).status).toBe(401);
+  for (const bad of [{}, { maxProcessing: 0 }, { maxProcessing: 1.5 }, { maxProccessing: 5 }]) {
+    expect((await setLimits(id, bad)).status).toBe(400);
+  }
+  expect((await setLimits(crypto.randomUUID(), { maxProcessing: 5 })).status).toBe(404);
+  expect((await setLimits(id, { maxProcessing: 5 })).body).toEqual({
+    maxProcessing: 5,
+    maxUnfinished: 50_000,
+    maxWeekly: 10_000,
   });
 });
 

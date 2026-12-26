@@ -63,9 +63,9 @@ that must wait for a backoff.
   which breaks FR-05 (every message reaches a final state). This was chosen over failing it,
   because during a deploy an old worker would otherwise fail messages a new one could send.
   Each worker logs `Sending channels: …` at startup, so a missing adapter can be spotted.
-- **Bad:** a worker that receives such an ID still acks it, so a capable worker only gets it after
-  the relay publishes it again (`REQUEUE_AFTER_MS`, 5 min). Leaving it unacked instead would
-  bounce it between workers every 30 s.
+- **Changed by [ADR 0004](0004-per-tenant-limits.md):** a worker that receives such an ID acks it
+  and marks it as not queued, so a capable worker's relay publishes it again at once. Before, it
+  waited for `REQUEUE_AFTER_MS` (5 min).
 
 ## When to revisit
 

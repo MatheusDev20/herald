@@ -1,15 +1,17 @@
 import { createHash } from 'node:crypto';
 import {
+  HttpException,
+  HttpStatus,
   Inject,
   Injectable,
   NotFoundException,
   ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, count, eq, gte, ne, sql } from 'drizzle-orm';
 import type { Channel } from '../channels/channel.js';
 import { DB, type Db } from '../db/db.module.js';
-import { batches, deliveryAttempts, messages } from '../db/schema.js';
+import { batches, deliveryAttempts, messages, tenants } from '../db/schema.js';
 
 export interface SubmitBatch {
   idempotencyKey: string;
@@ -20,6 +22,13 @@ export interface SubmitBatch {
 // Postgres allows 65,535 parameters per statement, so 10k messages need several inserts.
 const INSERT_CHUNK = 1_000;
 const QUERY_CANCELED = '57014';
+
+// Weeks start on Monday 00:00 UTC, by the database clock.
+const weekStartUtc = sql`date_trunc('week', now() at time zone 'UTC')`;
+const weekStart = sql`(${weekStartUtc} at time zone 'UTC')`;
+const weekEnd = sql`((${weekStartUtc} + interval '7 days') at time zone 'UTC')`;
+
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
 @Injectable()
 export class BatchesService {
@@ -60,8 +69,14 @@ export class BatchesService {
           return original!.id;
         }
 
+        // After the idempotency check: resending an accepted batch works even over the limit.
+        // This first check just avoids saving a batch that clearly doesn't fit.
+        const adding = input.messages.length;
+        await this.checkLimits(tx, tenantId, created.id, adding);
+
         const rows = input.messages.map((message, position) => ({
           batchId: created.id,
+          tenantId,
           position,
           recipient: message.recipient,
           payload: message.payload,
@@ -69,6 +84,12 @@ export class BatchesService {
         for (let i = 0; i < rows.length; i += INSERT_CHUNK) {
           await tx.insert(messages).values(rows.slice(i, i + INSERT_CHUNK));
         }
+
+        // Batches saved at the same time can't see each other, and could exceed the limit together.
+        // So they take turns from here to the commit, and check again. Not a lock on the tenant's
+        // row: workers lock that to claim, and would wait for us.
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${tenantId}, 0))`);
+        await this.checkLimits(tx, tenantId, created.id, adding);
         return created.id;
       });
     } catch (error) {
@@ -77,6 +98,68 @@ export class BatchesService {
         throw new ServiceUnavailableException('Saving the batch took too long, please retry');
       }
       throw error;
+    }
+  }
+
+  /**
+   * Messages accepted since Monday 00:00 UTC, whatever became of them. Retries don't count again.
+   * `weekEndsAt` is when the count goes back to zero.
+   */
+  async weeklyUsage(tenantId: string, db: Db | Tx = this.db, exceptBatchId?: string) {
+    const [week] = await db
+      .select({ accepted: count(), endsAt: sql`${weekEnd}`.mapWith(batches.createdAt) })
+      .from(messages)
+      .innerJoin(batches, eq(batches.id, messages.batchId))
+      .where(
+        and(
+          eq(batches.tenantId, tenantId),
+          gte(batches.createdAt, weekStart),
+          exceptBatchId ? ne(batches.id, exceptBatchId) : undefined,
+        ),
+      );
+    return { acceptedThisWeek: week!.accepted, weekEndsAt: week!.endsAt as Date };
+  }
+
+  /** Throws if the tenant's other messages leave no room for this batch. */
+  private async checkLimits(tx: Tx, tenantId: string, batchId: string, adding: number) {
+    const others = sql`tenant_id = ${tenantId} and batch_id <> ${batchId}`;
+    // Two counts, because each status has its own partial index.
+    const [usage] = await tx
+      .select({
+        max: tenants.maxUnfinished,
+        maxWeekly: tenants.maxWeekly,
+        unfinished: sql<number>`(
+          (select count(*) from messages where ${others} and status = 'pending')
+          + (select count(*) from messages where ${others} and status = 'processing')
+        )::int`,
+      })
+      .from(tenants)
+      .where(eq(tenants.id, tenantId));
+    const { max, maxWeekly, unfinished } = usage!;
+
+    if (adding > maxWeekly) {
+      throw new UnprocessableEntityException(
+        `This batch has ${adding} messages, more than your limit of ${maxWeekly} messages per week`,
+      );
+    }
+    const { acceptedThisWeek, weekEndsAt } = await this.weeklyUsage(tenantId, tx, batchId);
+    if (acceptedThisWeek + adding > maxWeekly) {
+      throw new HttpException(
+        `This batch would exceed your limit of ${maxWeekly} messages per week: you have sent ${acceptedThisWeek}, and it adds ${adding}. The limit resets at ${weekEndsAt.toISOString()}`,
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
+    if (adding > max) {
+      throw new UnprocessableEntityException(
+        `This batch has ${adding} messages, more than your limit of ${max} unfinished messages. Split it into smaller batches`,
+      );
+    }
+    if (unfinished + adding > max) {
+      throw new HttpException(
+        `This batch would exceed your limit of ${max} unfinished messages: you have ${unfinished}, and it adds ${adding}. Retry once some are delivered or failed`,
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
     }
   }
 

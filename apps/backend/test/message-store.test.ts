@@ -18,7 +18,7 @@ it('lets only one of many concurrent workers claim each message', async () => {
 it('publishes again when publishing failed, and only once when it worked', async () => {
   await seedBatch(3);
   const store = newStore();
-  const brokerDown = store.publishDue(10, () => Promise.reject(new Error('broker down')));
+  const brokerDown = store.publishDue(10, ['fake'], () => Promise.reject(new Error('broker down')));
   await expect(brokerDown).rejects.toThrow('broker down');
   expect(await publishedIds(store)).toHaveLength(3);
   expect(await publishedIds(store)).toHaveLength(0);
@@ -79,13 +79,55 @@ it('leaves a message for a channel it cannot send to a worker that can', async (
   // A channel this build doesn't know yet, as if a newer API had accepted it.
   await db.execute(sql`update batches set channel = 'whatsapp'`);
   const store = newStore();
-  const ids = await publishedIds(store);
+  expect(await publishedIds(store)).toEqual([]);
+  const ids = await publishedIds(store, ['fake', 'whatsapp']);
 
   expect(await store.claim(ids, ['fake'])).toEqual([]);
   const { messages } = await batch.read();
   expect(messages[0]!.status).toBe('pending');
   expect(messages[0]!.attempts).toEqual([]);
 
+  // Published again right away, not after REQUEUE_AFTER_MS.
+  expect(await publishedIds(store, ['whatsapp'])).toEqual(ids);
   const [claimed] = await store.claim(ids, ['fake', 'whatsapp']);
   expect(claimed!.channel).toBe('whatsapp');
+});
+
+it('queues only as many messages as the tenant may process, and more as they finish', async () => {
+  await seedBatch(10, { maxProcessing: 3 });
+  const store = newStore();
+  const ids = await publishedIds(store);
+  expect(ids).toHaveLength(3);
+  expect(await publishedIds(store)).toEqual([]);
+
+  const [first] = await store.claim(ids, ['fake']);
+  expect(await publishedIds(store)).toEqual([]);
+  await store.finish(first!, { outcome: 'delivered' });
+  expect(await publishedIds(store)).toHaveLength(1);
+});
+
+it('never lets concurrent workers exceed a tenant limit, and publishes the rest again', async () => {
+  await seedBatch(40, { maxProcessing: 40 });
+  const store = newStore();
+  const ids = await publishedIds(store);
+  await db.execute(sql`update tenants set max_processing = 5`); // lowered while 40 are queued
+
+  const claims = await Promise.all(
+    Array.from({ length: 8 }, (_, i) => store.claim(ids.slice(i * 5, i * 5 + 5), ['fake'])),
+  );
+  expect(claims.flat()).toHaveLength(5);
+
+  await store.finish(claims.flat()[0]!, { outcome: 'delivered' });
+  const again = await publishedIds(store);
+  expect(again).toHaveLength(1);
+  expect(await store.claim(again, ['fake'])).toHaveLength(1);
+});
+
+it("doesn't make a tenant wait behind another's burst", async () => {
+  await seedBatch(1_000, { maxProcessing: 10 });
+  const small = await seedBatch(1);
+  const store = newStore();
+  const ids = await publishedIds(store);
+  expect(ids).toHaveLength(11);
+  expect(ids).toContain((await small.read()).messages[0]!.id);
 });

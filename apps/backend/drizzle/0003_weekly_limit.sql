@@ -1,0 +1,1 @@
+ALTER TABLE "tenants" ADD COLUMN "max_weekly" integer DEFAULT 10000 NOT NULL;

@@ -1,9 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, lt, sql } from 'drizzle-orm';
 import type { OutgoingMessage, SendResult } from '../channels/channel.js';
 import { CONFIG, type Config } from '../config.js';
 import { DB, type Db } from '../db/db.module.js';
-import { batches, deliveryAttempts, messages } from '../db/schema.js';
+import { deliveryAttempts, messages } from '../db/schema.js';
 
 export type ClaimedMessage = OutgoingMessage & { channel: string };
 export type AttemptResult =
@@ -30,29 +30,50 @@ export class MessageStore {
    * The outbox relay: hands due messages to the queue, then marks them as queued.
    * If `publish` fails nothing is marked. If we crash in between they're published twice,
    * which `claim` tolerates.
+   *
+   * Each tenant gets only as many messages in the queue as it may process, so one tenant's burst
+   * waits here, in Postgres, and not in the queue in front of everyone else. Two relays running at
+   * once can publish more than that; `claim` is what enforces the limit.
    */
-  async publishDue(limit: number, publish: (ids: string[]) => Promise<void>): Promise<number> {
+  async publishDue(
+    limit: number,
+    channels: readonly string[],
+    publish: (ids: string[]) => Promise<void>,
+  ): Promise<number> {
+    const requeueBefore = msAgo(this.config.REQUEUE_AFTER_MS);
     return this.db.transaction(async (tx) => {
-      const due = await tx
-        .select({ id: messages.id })
-        .from(messages)
-        .where(
-          and(
-            eq(messages.status, 'pending'),
-            lte(messages.nextAttemptAt, sql`now()`),
-            // Queued long ago but still pending: the queue may have lost it.
-            or(
-              isNull(messages.enqueuedAt),
-              lt(messages.enqueuedAt, msAgo(this.config.REQUEUE_AFTER_MS)),
-            ),
-          ),
-        )
-        .orderBy(asc(messages.nextAttemptAt))
-        .limit(limit)
-        .for('update', { skipLocked: true });
-      if (due.length === 0) return 0;
+      const due = await tx.execute<{ id: string }>(sql`
+        select due.id
+        from tenants t
+        left join (
+          select tenant_id, count(*) as count
+          from (
+            select tenant_id from messages where status = 'processing'
+            union all
+            select tenant_id from messages
+            where status = 'pending' and enqueued_at is not null and enqueued_at >= ${requeueBefore}
+          ) taken
+          group by tenant_id
+        ) busy on busy.tenant_id = t.id
+        cross join lateral (
+          select m.id, m.next_attempt_at
+          from messages m
+          join batches b on b.id = m.batch_id
+          where m.tenant_id = t.id
+            and b.channel in ${[...channels]}
+            and m.status = 'pending'
+            and m.next_attempt_at <= now()
+            -- Queued long ago but still pending: the queue may have lost it.
+            and (m.enqueued_at is null or m.enqueued_at < ${requeueBefore})
+          order by m.next_attempt_at
+          limit greatest(t.max_processing - coalesce(busy.count, 0), 0)
+          for update of m skip locked
+        ) due
+        order by due.next_attempt_at
+        limit ${limit}`);
+      if (due.rows.length === 0) return 0;
 
-      const ids = due.map((row) => row.id);
+      const ids = due.rows.map((row) => row.id);
       await publish(ids);
       await tx.update(messages).set({ enqueuedAt: sql`now()` }).where(inArray(messages.id, ids));
       return ids.length;
@@ -63,40 +84,56 @@ export class MessageStore {
    * pending → processing. Returns only the messages this call moved, so when the queue delivers
    * an ID twice, just one worker gets to send it.
    *
-   * Only messages for `channels` (the ones the calling worker can send) are claimed. The rest stay
-   * pending for a worker that can, e.g. a newer one during a deploy, and are published again after
-   * REQUEUE_AFTER_MS.
+   * It leaves two kinds of messages pending, and un-queues them so the relay publishes them again:
+   *   - over the tenant's `max_processing`: once the tenant has room
+   *   - for a channel not in `channels` (the ones the calling worker can send): for a worker that
+   *     can, e.g. a newer one during a deploy
    */
   async claim(ids: string[], channels: readonly string[]): Promise<ClaimedMessage[]> {
+    if (ids.length === 0) return [];
     return this.db.transaction(async (tx) => {
-      const claimed = await tx
-        .update(messages)
-        .set({
-          status: 'processing',
-          attempts: sql`${messages.attempts} + 1`,
-          claimedAt: sql`now()`,
-        })
-        .from(batches)
-        .where(
-          and(
-            eq(batches.id, messages.batchId),
-            inArray(messages.id, ids),
-            inArray(batches.channel, [...channels]),
-            eq(messages.status, 'pending'),
-            lte(messages.nextAttemptAt, sql`now()`),
-          ),
+      // Workers claiming for the same tenant take turns, or both could take its last free slot.
+      // The count below must be a separate statement, to see what the previous one committed.
+      await tx.execute(sql`
+        select id from tenants
+        where id in (select tenant_id from messages where id in ${ids})
+        order by id
+        for no key update`);
+
+      const { rows: claimed } = await tx.execute<ClaimedMessage & Record<string, unknown>>(sql`
+        with candidates as (
+          select m.id, m.tenant_id, b.channel,
+            row_number() over (partition by m.tenant_id order by m.next_attempt_at, m.id) as rank
+          from messages m
+          join batches b on b.id = m.batch_id
+          where m.id in ${ids}
+            and b.channel in ${[...channels]}
+            and m.status = 'pending'
+            and m.next_attempt_at <= now()
+        ), busy as (
+          select tenant_id, count(*) as count from messages where status = 'processing' group by tenant_id
         )
-        .returning({
-          id: messages.id,
-          recipient: messages.recipient,
-          payload: messages.payload,
-          attempt: messages.attempts,
-          channel: batches.channel,
-        });
+        update messages m
+        set status = 'processing', attempts = m.attempts + 1, claimed_at = now()
+        from candidates c
+        join tenants t on t.id = c.tenant_id
+        left join busy on busy.tenant_id = c.tenant_id
+        where m.id = c.id
+          and c.rank <= t.max_processing - coalesce(busy.count, 0)
+          and m.status = 'pending'
+          and m.next_attempt_at <= now()
+        returning m.id, m.recipient, m.payload, m.attempts as attempt, c.channel`);
+
       if (claimed.length > 0) {
         await tx
           .insert(deliveryAttempts)
           .values(claimed.map((message) => ({ messageId: message.id, number: message.attempt })));
+      }
+      if (claimed.length < ids.length) {
+        await tx
+          .update(messages)
+          .set({ enqueuedAt: null })
+          .where(and(inArray(messages.id, ids), eq(messages.status, 'pending')));
       }
       return claimed;
     });

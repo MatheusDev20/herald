@@ -100,7 +100,32 @@ defmodule HeraldWorker.WorkerTest do
            ) == [["pending", 0]]
   end
 
-  defp submit(payloads), do: TestDB.submit(payloads)
+  test "sends at most max_processing messages of a tenant at once, without waiting for the poll" do
+    started = System.monotonic_time(:millisecond)
+    batch = submit(List.duplicate(%{"delayMs" => 20}, 12), 2)
+    done = wait_until_done(batch)
+    elapsed = System.monotonic_time(:millisecond) - started
+
+    assert done == List.duplicate({"delivered", nil, ["delivered"]}, 12)
+    # 6 rounds of 20 ms. Polling every 50 ms between them would take over 300 ms.
+    assert elapsed < 1_000
+
+    # At the start of each attempt, how many of the batch's attempts were running?
+    [[most]] =
+      query!(
+        """
+        SELECT max((SELECT count(*) FROM delivery_attempts b JOIN messages n ON n.id = b.message_id
+          WHERE n.batch_id = m.batch_id AND b.started_at <= a.started_at AND b.finished_at > a.started_at))
+        FROM delivery_attempts a JOIN messages m ON m.id = a.message_id
+        WHERE m.batch_id = $1::text::uuid
+        """,
+        [batch]
+      )
+
+    assert most == 2
+  end
+
+  defp submit(payloads, max_processing \\ 25), do: TestDB.submit(payloads, max_processing)
   defp wait_until_done(batch), do: TestDB.wait_until_done(batch)
   defp query!(sql, params), do: TestDB.query!(sql, params)
 end
