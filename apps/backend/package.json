@@ -12,11 +12,13 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
+    "build:lambda": "pnpm --filter @herald/backend... build && node esbuild.config.mjs",
     "typecheck": "tsc --noEmit",
     "start": "node --env-file=.env dist/main.js",
     "test": "vitest run"
   },
   "dependencies": {
+    "@codegenie/serverless-express": "5.0.0",
     "@herald/shared": "workspace:*",
     "@nestjs/common": "^12.7.3",
     "@nestjs/core": "^12.7.3",
@@ -28,9 +30,11 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@types/aws-lambda": "^8.10.166",
     "@types/express": "^5.0.6",
     "@types/node": "^24.19.5",
     "@types/pg": "^8.23.1",
+    "esbuild": "^0.28.2",
     "typescript": "~5.9.3",
     "vitest": "^5.1.2"
   }

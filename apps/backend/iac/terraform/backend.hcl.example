@@ -1,0 +1,4 @@
+# Copy to backend.hcl, which git ignores. The bucket must already exist.
+bucket              = "herald-tf-state-507754063151"
+profile             = "matheus"
+allowed_account_ids = ["507754063151"]

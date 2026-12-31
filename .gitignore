@@ -1,4 +1,9 @@
 *.pdf
 node_modules/
 dist/
+dist-lambda/
+.terraform/
+backend.hcl
+*.tfvars
+*.tfstate*
 .env

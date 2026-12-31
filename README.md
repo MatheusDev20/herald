@@ -4,7 +4,7 @@ A multi-tenant notification platform, built to practise architecture. Tenants su
 messages, Herald delivers them in the background and reports what happened. The design notes are
 in [docs/](docs/getting-started.md).
 
-Everything runs locally. There are two channels: `fake`, which simulates a provider, and `email`,
+Everything runs locally, and the API can also be [deployed to AWS](#deploy-the-api). There are two channels: `fake`, which simulates a provider, and `email`,
 whose mail is caught by a local [Mailpit](https://mailpit.axllent.org) inbox and never sent.
 
 ## Run it
@@ -113,6 +113,30 @@ HERALD_API_KEY=herald_... pnpm slow-batch --count 300 --delay 0 --cpu 50   # CPU
 ```
 
 `pnpm test` needs `pnpm db:up`. It uses its own databases, `herald_test` and `herald_test_hermes`.
+
+## Deploy the API
+
+The API runs on Lambda behind an API Gateway that sends it every request (`ANY /{proxy+}`). The
+Terraform is in [apps/backend/iac/terraform](apps/backend/iac/terraform), and its modules come from
+[terraform-modules](https://github.com/MatheusDev20/terraform-modules). It uses the `matheus` AWS
+profile and refuses any other account.
+
+```sh
+cp apps/backend/iac/terraform/backend.hcl.example apps/backend/iac/terraform/backend.hcl   # once
+pnpm deploy:api --plan   # only show what would change
+pnpm deploy:api          # show it, ask, then deploy
+```
+
+A push to `master` that changes the API, the shared package or their dependencies
+[tests and deploys it](.github/workflows/deploy-api.yml). GitHub signs in to AWS with a role that
+only `master` can use, so there are no stored keys. That role is in
+[apps/backend/iac/github](apps/backend/iac/github). It can update what exists, but creating or
+replacing the function, its role or the API is done with `pnpm deploy:api`.
+
+There is no database in AWS yet, so requests that need one get a `500`. When there is one, put its
+URL in the repository secret `DATABASE_URL`, and in `TF_VAR_database_url` when deploying by hand.
+The workers and the web app aren't deployed. Lambda accepts requests of
+up to 6 MB, less than the 10 MB the API takes locally.
 
 ## Layout
 

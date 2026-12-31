@@ -1,0 +1,83 @@
+name: Deploy the API
+
+on:
+  push:
+    branches: [master]
+    # Everything that ends up in the Lambda.
+    paths:
+      - apps/backend/**
+      - '!apps/backend/iac/github/**' # applied by hand
+      - packages/shared/**
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - tsconfig.base.json
+      - .github/workflows/deploy-api.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deploy at a time, and never stop one halfway.
+concurrency:
+  group: deploy-api
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: docker compose up -d --wait db
+      - run: pnpm --filter @herald/backend typecheck
+      - run: pnpm --filter @herald/backend test
+
+  deploy:
+    name: Deploy
+    needs: test
+    # The AWS role only trusts master, so a manual run from another branch would fail anyway.
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write # signs in to AWS without stored keys
+    env:
+      TF_VAR_aws_profile: ''
+      TF_VAR_database_url: ${{ secrets.DATABASE_URL }}
+    defaults:
+      run:
+        working-directory: apps/backend/iac/terraform
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @herald/backend build:lambda
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.15.9
+          terraform_wrapper: false
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: arn:aws:iam::507754063151:role/herald-api-github-deploy
+          aws-region: us-east-1
+          allowed-account-ids: '507754063151'
+      - run: terraform init -input=false -backend-config=bucket=herald-tf-state-507754063151
+      - run: terraform apply -input=false -auto-approve
+      - name: Check that the API answers
+        run: |
+          status=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 "$(terraform output -raw api_url)/auth/me")
+          echo "GET /auth/me without a session: $status (expected 401)"
+          test "$status" = 401
