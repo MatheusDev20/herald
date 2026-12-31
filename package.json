@@ -13,6 +13,7 @@
     "dev:hermes:redis": "QUEUE=redis WORKER=hermes sh scripts/dev.sh",
     "dev:iris:redis": "QUEUE=redis WORKER=iris sh scripts/dev.sh",
     "deploy:api": "bash apps/backend/iac/terraform/deploy.sh",
+    "deploy:web": "bash apps/web/iac/upload.sh",
     "slow-batch": "node scripts/slow-batch.mjs",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",

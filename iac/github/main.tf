@@ -1,7 +1,7 @@
-# Lets GitHub Actions deploy the API without AWS keys. Applied by hand, never by the
+# Lets GitHub Actions deploy the API and the web app without AWS keys. Applied by hand, never by the
 # workflow, so a workflow can't widen its own permissions:
 #
-#   terraform init -backend-config=../terraform/backend.hcl && terraform apply
+#   terraform init -backend-config=../../apps/backend/iac/terraform/backend.hcl && terraform apply
 
 terraform {
   required_version = ">= 1.10"
@@ -168,7 +168,32 @@ resource "aws_iam_role_policy" "deploy" {
   policy = data.aws_iam_policy_document.deploy.json
 }
 
+# The web app's workflow only uploads files. It can't change the bucket or CloudFront.
+data "aws_iam_policy_document" "deploy_web" {
+  statement {
+    actions   = ["s3:PutObject"]
+    resources = ["arn:aws:s3:::herald-web-${local.account_id}/*"]
+  }
+}
+
+resource "aws_iam_role" "deploy_web" {
+  name               = "herald-web-github-deploy"
+  description        = "GitHub Actions uploads the Herald web app with this, from master only"
+  assume_role_policy = data.aws_iam_policy_document.trust.json
+}
+
+resource "aws_iam_role_policy" "deploy_web" {
+  name   = "deploy"
+  role   = aws_iam_role.deploy_web.id
+  policy = data.aws_iam_policy_document.deploy_web.json
+}
+
 output "role_arn" {
   description = "Role for .github/workflows/deploy-api.yml."
   value       = aws_iam_role.deploy.arn
+}
+
+output "web_role_arn" {
+  description = "Role for .github/workflows/deploy-web.yml."
+  value       = aws_iam_role.deploy_web.arn
 }

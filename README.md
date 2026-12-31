@@ -4,7 +4,7 @@ A multi-tenant notification platform, built to practise architecture. Tenants su
 messages, Herald delivers them in the background and reports what happened. The design notes are
 in [docs/](docs/getting-started.md).
 
-Everything runs locally, and the API can also be [deployed to AWS](#deploy-the-api). There are two channels: `fake`, which simulates a provider, and `email`,
+Everything runs locally, and the API and the web app can also be [deployed to AWS](#deploy-the-api). There are two channels: `fake`, which simulates a provider, and `email`,
 whose mail is caught by a local [Mailpit](https://mailpit.axllent.org) inbox and never sent.
 
 ## Run it
@@ -130,13 +130,24 @@ pnpm deploy:api          # show it, ask, then deploy
 A push to `master` that changes the API, the shared package or their dependencies
 [tests and deploys it](.github/workflows/deploy-api.yml). GitHub signs in to AWS with a role that
 only `master` can use, so there are no stored keys. That role is in
-[apps/backend/iac/github](apps/backend/iac/github). It can update what exists, but creating or
+[iac/github](iac/github). It can update what exists, but creating or
 replacing the function, its role or the API is done with `pnpm deploy:api`.
 
 There is no database in AWS yet, so requests that need one get a `500`. When there is one, put its
 URL in the repository secret `DATABASE_URL`, and in `TF_VAR_database_url` when deploying by hand.
-The workers and the web app aren't deployed. Lambda accepts requests of
+The workers aren't deployed. Lambda accepts requests of
 up to 6 MB, less than the 10 MB the API takes locally.
+
+## Deploy the web app
+
+CloudFront serves the web app's files from a private S3 bucket, and sends `/api/*` to the API. The
+browser only sees one address, as with Vite's proxy locally, so the session cookie works. The
+Terraform is in [apps/web/iac/terraform](apps/web/iac/terraform) and is applied by hand.
+
+A push to `master` that changes the web app [uploads it](.github/workflows/deploy-web.yml).
+`pnpm deploy:web` does the same from a computer.
+
+[iac/account](iac/account) has a budget that emails when the whole AWS account costs too much.
 
 ## Layout
 
