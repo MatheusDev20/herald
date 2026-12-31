@@ -38,6 +38,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: docker compose up -d --wait db
       - run: pnpm --filter @herald/backend typecheck
+      - run: pnpm --filter @herald/backend... build # the test setup imports the built shared package
       - run: pnpm --filter @herald/backend test
 
   deploy:
