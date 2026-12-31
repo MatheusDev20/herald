@@ -1,0 +1,57 @@
+name: Deploy the web app
+
+on:
+  push:
+    branches: [master]
+    # Everything that ends up in the site.
+    paths:
+      - apps/web/**
+      - '!apps/web/iac/terraform/**' # applied by hand
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - tsconfig.base.json
+      - .github/workflows/deploy-web.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deploy at a time, and never stop one halfway.
+concurrency:
+  group: deploy-web
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy
+    # The AWS role only trusts master, so a manual run from another branch would fail anyway.
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write # signs in to AWS without stored keys
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @herald/web typecheck
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: arn:aws:iam::507754063151:role/herald-web-github-deploy
+          aws-region: us-east-1
+          allowed-account-ids: '507754063151'
+      - run: apps/web/iac/upload.sh
+      - name: Check that the new version and the API answer
+        env:
+          URL: ${{ vars.WEB_URL }}
+        run: |
+          curl -sf --max-time 30 "$URL/" | cmp - apps/web/dist/index.html
+          status=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 "$URL/api/auth/me")
+          echo "GET /api/auth/me without a session: $status (expected 401)"
+          test "$status" = 401

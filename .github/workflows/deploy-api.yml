@@ -6,7 +6,6 @@ on:
     # Everything that ends up in the Lambda.
     paths:
       - apps/backend/**
-      - '!apps/backend/iac/github/**' # applied by hand
       - packages/shared/**
       - package.json
       - pnpm-lock.yaml
